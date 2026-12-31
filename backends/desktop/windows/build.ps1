@@ -27,7 +27,9 @@ if (-not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
     throw "windows build: cl.exe not found (run from a Developer PowerShell)"
 }
 
-# xprt runtime source (Win32-aware, Winsock2-backed).
+# xprt runtime: source (xprt.c, Win32-aware) preferred;
+# the installed Windows toolchain ships libxprt.a only, so
+# the archive is accepted too (the macOS build's contract).
 $XprtC = $null
 $candidates = @()
 if ($env:XPHAGE_REPO) {
@@ -46,7 +48,24 @@ foreach ($cand in $candidates) {
     if ($cand -and (Test-Path $cand)) { $XprtC = $cand; break }
 }
 if (-not $XprtC) {
-    throw "windows build: no xprt.c found (looked under `$env:XPHAGE_REPO, `$env:XPHAGE_HOME, ~\.xphage\toolchains and next to the compiler)"
+    $archiveCandidates = @()
+    if ($env:XPHAGE_HOME) {
+        $archiveCandidates += (Join-Path $env:XPHAGE_HOME "xprt\libxprt.a")
+    }
+    $archiveCandidates += Get-ChildItem `
+        "$HOME\.xphage\toolchains\*\xprt\libxprt.a" `
+        -ErrorAction SilentlyContinue |
+        ForEach-Object { $_.FullName }
+    $archiveCandidates += Get-ChildItem `
+        "$HOME\.xphage\toolchains\*\src\xprt\libxprt.a" `
+        -ErrorAction SilentlyContinue |
+        ForEach-Object { $_.FullName }
+    foreach ($cand in $archiveCandidates) {
+        if ($cand -and (Test-Path $cand)) { $XprtC = $cand; break }
+    }
+}
+if (-not $XprtC) {
+    throw "windows build: no xprt.c or libxprt.a found (looked under `$env:XPHAGE_REPO, `$env:XPHAGE_HOME, ~\.xphage\toolchains and next to the compiler)"
 }
 
 # Vulkan headers (compile-time only).
