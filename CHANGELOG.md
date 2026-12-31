@@ -7,6 +7,32 @@ and web apps.
 
 ## [Unreleased]
 
+### Added (kit controls, headless testing, layout audit, 2026-12-31)
+
+- Kit controls (`src/aeoncorex/fusion/kit/kit.xp`), composed from
+  existing node kinds so layout/paint/input/a11y/DL are
+  unchanged: card, accordion (detach/re-attach body), select
+  dropdown (menu overlay, action+1+index options), tooltip,
+  skeleton loading bars + spinner (deterministic injected-clock
+  ticks), segmented control, stepper. Same absorb-event
+  contract as every widget; programmatic setters queue nothing.
+- Headless test harness (`src/aeoncorex/fusion/testing/testing.xp`):
+  deterministic frame (layout + software-oracle render), find by
+  key/text/kind, tap/key/type through the real input path,
+  injected-clock tick, visibility/text/bounds assertions and an
+  audit gate. No window, no GPU, no wall clock.
+- Layout auditor (`src/aeoncorex/fusion/audit/audit.xp`): pure
+  read over the mounted scene reporting parent/screen overflow,
+  interactive sibling overlap, zero-size, undersized touch
+  targets, text overflow, off-screen interactive and
+  unlabelled controls, with a one-line-per-finding report.
+  Scroll/lazy descendants exempt from overflow/off-screen.
+- Canonical build list gains kit/audit/testing everywhere it is
+  mirrored (MODULES.md, run_tests.sh, xui_compile.py, fusion.xp,
+  README, examples, android/web/vulkan/webgpu build lists).
+- Tests 714 -> 766, built and run with the latest compiler
+  (v0.3.4). No Fusion release (hold: stable Android + web).
+
 ### Added (Capsid mobile v33, 2026-12-16)
 
 - 48px minimum touch targets: undersized controls (symbol-row
