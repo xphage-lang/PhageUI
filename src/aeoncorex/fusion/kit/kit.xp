@@ -1,0 +1,457 @@
+// kit.xp -- Fusion UI kit controls: composed professional widgets.
+//
+// Responsibility: the ready-made control set every app would
+// otherwise rebuild -- card, accordion, select (dropdown),
+// tooltip, skeleton loading bars, spinner, segmented control and
+// stepper -- composed from the existing node kinds (no new node
+// kind, so layout / paint / input / a11y / DL all keep working
+// unchanged). State lives on the composed nodes themselves
+// (value_i / min_i / max_i / step_i, the same convention
+// fusion_async uses for its child ids), so keyed reconciliation
+// and state save keep it across rebuilds.
+// Depends on: core (arena, theme), widgets (builders, overlays),
+// animation clock fields only (deterministic tick pulses; the
+// engine never reads wall time).
+// Public API: fusion_card, fusion_accordion (+ toggle / expanded
+// / body), fusion_select (+ add / open / choose / value / label),
+// fusion_tooltip, fusion_skeleton (+ lines / tick),
+// fusion_spinner (+ tick), fusion_segmented (+ add / choose /
+// selected), fusion_stepper (+ apply / value / set).
+// Event contract (same as every Fusion widget): interaction
+// queues the action id for fusion_poll_event; the app absorbs it
+// and calls the matching kit pulse. Programmatic setters never
+// queue an event.
+// Module map + canonical build list: src/MODULES.md.
+
+// ============================================================ card
+// Elevated surface container with an optional title row. The app
+// adds its own children after the title; the card is a Signal, so
+// padding / gap / radius weaves keep working on it.
+pulse fusion_card(e: mut_ref Fusion, title: str) -> int {
+    atom id = fusion_signal(e)
+    e.pad_x[id] = 16
+    e.pad_y[id] = 16
+    e.gap[id] = 8
+    e.radius[id] = 16
+    weave_theme_role(e, id, FUSION_THEME_SURFACE)
+    weave_shadow(e, id, 0, 2, 8, 60)
+    if title.len() > 0 {
+        atom heading = fusion_vision(e, title)
+        weave_typography(e, heading, FUSION_FONT_SUBTITLE,
+            FUSION_WEIGHT_SEMIBOLD)
+        e.fg[heading] = e.th_text
+        fusion_add(e, id, heading)
+    }
+    return id
+}
+
+// ============================================================ accordion
+// Header trigger + collapsible body. Collapsing detaches the
+// body subtree (kept alive, state intact); expanding re-attaches
+// it. value_i = expanded, min_i = body id, max_i = header id,
+// text on the container = the bare title (header shows the
+// disclosure marker). Absorb the header action, then call
+// fusion_accordion_toggle.
+pulse fusion_accordion(e: mut_ref Fusion, title: str,
+        expanded: int, action: int) -> int {
+    atom box = fusion_orbit(e)
+    e.text[box] = title
+    e.gap[box] = 8
+    atom header = fusion_trigger(e, title, action)
+    e.bg[header] = -1
+    e.fg[header] = e.th_text
+    e.fill_w[header] = 1
+    e.fixed_h[header] = FUSION_MIN_TOUCH_TARGET
+    e.align[header] = FUSION_START
+    fusion_add(e, box, header)
+    atom body = fusion_orbit(e)
+    e.gap[body] = 8
+    e.pad_x[body] = 8
+    fusion_add(e, box, body)
+    e.min_i[box] = body
+    e.max_i[box] = header
+    e.value_i[box] = 1
+    if expanded == 0 {
+        fusion_accordion_set(e, box, 0)
+    } else {
+        fusion_accordion_refresh(e, box)
+    }
+    return box
+}
+
+pulse fusion_accordion_refresh(e: mut_ref Fusion, box: int) {
+    atom header = e.max_i[box]
+    if e.value_i[box] == 1 {
+        fusion_set_text(e, header, "v  " + e.text[box])
+    } else {
+        fusion_set_text(e, header, ">  " + e.text[box])
+    }
+    weave_a11y_label(e, header, e.text[box])
+}
+
+pulse fusion_accordion_set(e: mut_ref Fusion, box: int,
+        expanded: int) -> int {
+    if fusion_node_valid(e, box) == 0 { return 0 }
+    atom body = e.min_i[box]
+    if expanded != 0 {
+        if e.parent[body] != box { fusion_add(e, box, body) }
+        e.value_i[box] = 1
+    } else {
+        if e.parent[body] == box { fusion_detach(e, body) }
+        e.value_i[box] = 0
+    }
+    fusion_accordion_refresh(e, box)
+    fusion_touch(e, box, 1, 1)
+    return e.value_i[box]
+}
+
+pulse fusion_accordion_toggle(e: mut_ref Fusion, box: int) -> int {
+    if fusion_node_valid(e, box) == 0 { return 0 }
+    if e.value_i[box] == 1 {
+        return fusion_accordion_set(e, box, 0)
+    }
+    return fusion_accordion_set(e, box, 1)
+}
+
+pulse fusion_accordion_expanded(e: ref Fusion, box: int) -> int {
+    return e.value_i[box]
+}
+
+// The body container: add the collapsible content here.
+pulse fusion_accordion_body(e: ref Fusion, box: int) -> int {
+    return e.min_i[box]
+}
+
+// ============================================================ select
+// Dropdown: a trigger showing the current option; absorbing its
+// action opens a menu overlay whose items emit action+1+index;
+// absorbing one of those and calling fusion_select_choose sets
+// the value and dismisses the menu. Options are stored as Vision
+// children of a detached orbit (min_i), never painted.
+// value_i = selected index, step_i = open menu id or -1.
+pulse fusion_select(e: mut_ref Fusion, action: int) -> int {
+    atom id = fusion_trigger(e, "", action)
+    e.bg[id] = -1
+    e.fg[id] = e.th_text
+    e.radius[id] = 12
+    e.fixed_h[id] = FUSION_MIN_TOUCH_TARGET
+    weave_theme_role(e, id, FUSION_THEME_SURFACE)
+    atom options = fusion_orbit(e)
+    e.min_i[id] = options
+    e.value_i[id] = -1
+    e.step_i[id] = -1
+    fusion_select_refresh(e, id)
+    return id
+}
+
+pulse fusion_select_count(e: ref Fusion, id: int) -> int {
+    shadow n = 0
+    shadow child = e.first_child[e.min_i[id]]
+    while child != -1 {
+        n += 1
+        child = e.next_sibling[child]
+    }
+    return n
+}
+
+pulse fusion_select_option(e: ref Fusion, id: int,
+        index: int) -> str {
+    shadow n = 0
+    shadow child = e.first_child[e.min_i[id]]
+    while child != -1 {
+        if n == index { return e.text[child] }
+        n += 1
+        child = e.next_sibling[child]
+    }
+    return ""
+}
+
+pulse fusion_select_add(e: mut_ref Fusion, id: int,
+        label: str) -> int {
+    atom option = fusion_vision(e, label)
+    fusion_add(e, e.min_i[id], option)
+    if e.value_i[id] < 0 {
+        e.value_i[id] = 0
+        fusion_select_refresh(e, id)
+    }
+    return fusion_select_count(e, id) - 1
+}
+
+pulse fusion_select_refresh(e: mut_ref Fusion, id: int) {
+    atom label = fusion_select_option(e, id, e.value_i[id])
+    if label.len() == 0 {
+        fusion_set_text(e, id, "Select  v")
+    } else {
+        fusion_set_text(e, id, label + "  v")
+    }
+    weave_a11y_label(e, id, label)
+}
+
+pulse fusion_select_open(e: mut_ref Fusion, id: int) -> int {
+    if fusion_node_valid(e, id) == 0 { return -1 }
+    atom menu = fusion_menu(e, e.action[id] + 1)
+    shadow i = 0
+    atom count = fusion_select_count(e, id)
+    while i < count {
+        shadow label = fusion_select_option(e, id, i)
+        if i == e.value_i[id] { label = "* " + label }
+        fusion_menu_add(e, menu, label)
+        i += 1
+    }
+    e.step_i[id] = menu
+    return menu
+}
+
+pulse fusion_select_choose(e: mut_ref Fusion, id: int,
+        index: int) -> int {
+    if fusion_node_valid(e, id) == 0 { return -1 }
+    if index < 0 { return e.value_i[id] }
+    if index >= fusion_select_count(e, id) {
+        return e.value_i[id]
+    }
+    e.value_i[id] = index
+    fusion_select_refresh(e, id)
+    if e.step_i[id] >= 0 {
+        if fusion_overlay_top(e) == e.step_i[id] {
+            fusion_overlay_dismiss(e)
+        }
+        e.step_i[id] = -1
+    }
+    fusion_touch(e, id, 1, 1)
+    return e.value_i[id]
+}
+
+pulse fusion_select_value(e: ref Fusion, id: int) -> int {
+    return e.value_i[id]
+}
+
+pulse fusion_select_label(e: ref Fusion, id: int) -> str {
+    return fusion_select_option(e, id, e.value_i[id])
+}
+
+// ============================================================ tooltip
+// Short-lived explanatory pill (toast-mode overlay, polite live
+// region so TalkBack announces it). Auto-expires on fusion_tick
+// like a toast; fusion_overlay_dismiss closes it early. Honest
+// limit: anchored positioning next to the target control is not
+// in the overlay layout yet, so it presents as a bottom pill.
+pulse fusion_tooltip(e: mut_ref Fusion, text: str) -> int {
+    return fusion_toast(e, text, 2500)
+}
+
+// ============================================================ skeleton
+// Loading placeholder bars. fusion_skeleton_tick drives a
+// deterministic alpha pulse from the injected clock (triangle
+// wave, 900ms period) -- call it from the frame tick; no wall
+// time, so a frame at t is reproducible in tests.
+pulse fusion_skeleton(e: mut_ref Fusion, w: int, h: int) -> int {
+    atom id = fusion_signal(e)
+    e.fixed_w[id] = fusion_max(w, 8)
+    e.fixed_h[id] = fusion_max(h, 8)
+    e.radius[id] = fusion_max(h, 8) / 2
+    e.bg[id] = e.th_border
+    e.alpha[id] = 140
+    return id
+}
+
+// A column of text-line skeletons (last line shorter, like a
+// paragraph). Returns the container.
+pulse fusion_skeleton_lines(e: mut_ref Fusion, lines: int,
+        width: int) -> int {
+    atom box = fusion_orbit(e)
+    e.gap[box] = 10
+    shadow i = 0
+    while i < lines {
+        shadow w = width
+        if i == lines - 1 { w = width * 3 / 5 }
+        if i % 3 == 2 { w = width * 4 / 5 }
+        fusion_add(e, box, fusion_skeleton(e, w, 14))
+        i += 1
+    }
+    return box
+}
+
+pulse fusion_skeleton_tick(e: mut_ref Fusion, id: int,
+        now_ms: int) -> int {
+    if fusion_node_valid(e, id) == 0 { return 0 }
+    shadow phase = now_ms % 900
+    if phase < 0 { phase = phase + 900 }
+    shadow tri = phase
+    if tri > 450 { tri = 900 - tri }
+    e.alpha[id] = 90 + tri * 110 / 450
+    fusion_touch(e, id, 0, 1)
+    return e.alpha[id]
+}
+
+// Tick every skeleton bar under a container (lines box).
+pulse fusion_skeleton_lines_tick(e: mut_ref Fusion, box: int,
+        now_ms: int) {
+    shadow child = e.first_child[box]
+    while child != -1 {
+        fusion_skeleton_tick(e, child, now_ms)
+        child = e.next_sibling[child]
+    }
+}
+
+// ============================================================ spinner
+// Indeterminate progress ring. fusion_spinner_tick maps the
+// injected clock to the ring value (one revolution per 900ms,
+// deterministic); call it from the frame tick.
+pulse fusion_spinner(e: mut_ref Fusion, size: int) -> int {
+    atom id = fusion_progress_ring(e, 0)
+    e.fixed_w[id] = fusion_max(size, 16)
+    e.fixed_h[id] = fusion_max(size, 16)
+    weave_a11y_label(e, id, "Loading")
+    return id
+}
+
+pulse fusion_spinner_tick(e: mut_ref Fusion, id: int,
+        now_ms: int) -> int {
+    if fusion_node_valid(e, id) == 0 { return 0 }
+    shadow phase = now_ms % 900
+    if phase < 0 { phase = phase + 900 }
+    return fusion_set_progress(e, id, phase * 100 / 900)
+}
+
+// ============================================================ segmented
+// Exclusive chip row (view switcher). Chips emit base+index;
+// absorb and call fusion_segmented_choose (or pass the raw event
+// to fusion_segmented_apply). value_i = selected index,
+// action = base action.
+pulse fusion_segmented(e: mut_ref Fusion, base_action: int) -> int {
+    atom box = fusion_orbit_h(e)
+    e.gap[box] = 6
+    e.action[box] = base_action
+    e.value_i[box] = -1
+    return box
+}
+
+pulse fusion_segmented_count(e: ref Fusion, box: int) -> int {
+    shadow n = 0
+    shadow child = e.first_child[box]
+    while child != -1 {
+        n += 1
+        child = e.next_sibling[child]
+    }
+    return n
+}
+
+pulse fusion_segmented_add(e: mut_ref Fusion, box: int,
+        label: str) -> int {
+    atom index = fusion_segmented_count(e, box)
+    atom chip = fusion_chip(e, label, 0, e.action[box] + index)
+    e.fixed_h[chip] = FUSION_MIN_TOUCH_TARGET
+    fusion_add(e, box, chip)
+    if e.value_i[box] < 0 {
+        fusion_segmented_choose(e, box, 0)
+    }
+    return index
+}
+
+pulse fusion_segmented_choose(e: mut_ref Fusion, box: int,
+        index: int) -> int {
+    if fusion_node_valid(e, box) == 0 { return -1 }
+    if index < 0 { return e.value_i[box] }
+    if index >= fusion_segmented_count(e, box) {
+        return e.value_i[box]
+    }
+    shadow n = 0
+    shadow child = e.first_child[box]
+    while child != -1 {
+        if n == index {
+            e.value_i[child] = 1
+        } else {
+            e.value_i[child] = 0
+        }
+        fusion_touch(e, child, 0, 1)
+        n += 1
+        child = e.next_sibling[child]
+    }
+    e.value_i[box] = index
+    return index
+}
+
+// Absorb helper: hand it the polled event; returns the selected
+// index when the event belonged to this control, else -1.
+pulse fusion_segmented_apply(e: mut_ref Fusion, box: int,
+        event: int) -> int {
+    atom index = event - e.action[box]
+    if index < 0 { return -1 }
+    if index >= fusion_segmented_count(e, box) { return -1 }
+    return fusion_segmented_choose(e, box, index)
+}
+
+pulse fusion_segmented_selected(e: ref Fusion, box: int) -> int {
+    return e.value_i[box]
+}
+
+// ============================================================ stepper
+// Minus / value / plus quantity control. Minus emits action,
+// plus emits action+1; absorb via fusion_stepper_apply (clamps
+// to min..max, step per tap). value_i = value, min_i/max_i =
+// bounds, step_i = step, hue_i = value label id (child-id
+// convention, see header).
+pulse fusion_stepper(e: mut_ref Fusion, value: int, min_v: int,
+        max_v: int, step: int, action: int) -> int {
+    atom box = fusion_orbit_h(e)
+    e.gap[box] = 10
+    e.align[box] = FUSION_CENTER
+    e.action[box] = action
+    e.min_i[box] = min_v
+    e.max_i[box] = fusion_max(max_v, min_v)
+    e.step_i[box] = fusion_max(step, 1)
+    e.value_i[box] = fusion_clamp(value, e.min_i[box],
+        e.max_i[box])
+    atom minus = fusion_trigger(e, "-", action)
+    e.bg[minus] = -1
+    e.fg[minus] = e.th_text
+    weave_theme_role(e, minus, FUSION_THEME_SURFACE)
+    e.fixed_w[minus] = FUSION_MIN_TOUCH_TARGET
+    e.fixed_h[minus] = FUSION_MIN_TOUCH_TARGET
+    weave_a11y_label(e, minus, "Decrease")
+    fusion_add(e, box, minus)
+    atom label = fusion_vision(e, f"{e.value_i[box]}")
+    weave_typography(e, label, FUSION_FONT_SUBTITLE,
+        FUSION_WEIGHT_SEMIBOLD)
+    e.fg[label] = e.th_text
+    fusion_add(e, box, label)
+    e.hue_i[box] = label
+    atom plus = fusion_trigger(e, "+", action + 1)
+    e.bg[plus] = -1
+    e.fg[plus] = e.th_text
+    weave_theme_role(e, plus, FUSION_THEME_SURFACE)
+    e.fixed_w[plus] = FUSION_MIN_TOUCH_TARGET
+    e.fixed_h[plus] = FUSION_MIN_TOUCH_TARGET
+    weave_a11y_label(e, plus, "Increase")
+    fusion_add(e, box, plus)
+    return box
+}
+
+pulse fusion_stepper_set(e: mut_ref Fusion, box: int,
+        value: int) -> int {
+    if fusion_node_valid(e, box) == 0 { return 0 }
+    e.value_i[box] = fusion_clamp(value, e.min_i[box],
+        e.max_i[box])
+    fusion_set_text(e, e.hue_i[box], f"{e.value_i[box]}")
+    fusion_touch(e, box, 1, 1)
+    return e.value_i[box]
+}
+
+// Absorb helper: returns the new value when the event was this
+// stepper's minus/plus, else the unchanged value.
+pulse fusion_stepper_apply(e: mut_ref Fusion, box: int,
+        event: int) -> int {
+    if event == e.action[box] {
+        return fusion_stepper_set(e, box,
+            e.value_i[box] - e.step_i[box])
+    }
+    if event == e.action[box] + 1 {
+        return fusion_stepper_set(e, box,
+            e.value_i[box] + e.step_i[box])
+    }
+    return e.value_i[box]
+}
+
+pulse fusion_stepper_value(e: ref Fusion, box: int) -> int {
+    return e.value_i[box]
+}
