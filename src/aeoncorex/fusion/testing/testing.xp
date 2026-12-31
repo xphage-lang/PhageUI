@@ -1,0 +1,239 @@
+// testing.xp -- Fusion UI headless test harness.
+//
+// Responsibility: drive a Fusion scene with no window, no GPU
+// and no wall clock -- build the tree with the normal builders,
+// run a frame (layout + software render, the golden oracle),
+// find nodes by key / text / kind, inject taps, keys and typed
+// text through the real input path, advance the injected clock,
+// and assert on bounds, text, visibility and queued events.
+// This is the harness app developers (and AI agents) use to
+// prove UI logic in CI before a phone ever sees it; it exercises
+// the same hit-testing, gesture arbitration and event queue the
+// Android shell feeds, so a green headless test means the logic
+// works, not just that it compiles.
+// Depends on: core, widgets, layout, input, animation, render,
+// audit (fusion_test_audit_clean).
+// Public API: fusion_test_new, fusion_test_frame,
+// fusion_test_tick, fusion_test_find_key / find_text /
+// find_kind, fusion_test_tap / tap_key / tap_text / tap_at,
+// fusion_test_key / type_text, fusion_test_drain_events,
+// fusion_test_visible / expect_text / expect_bounds,
+// fusion_test_describe, fusion_test_audit_clean.
+// Honest limits: rendering is the software oracle (pixels are
+// exact, GPU presentation is not proven here); IME composition,
+// TalkBack and shell lifecycle stay phone-verified concerns.
+// Module map + canonical build list: src/MODULES.md.
+
+// A fresh engine at a logical size, dark theme applied (the
+// builders read theme tokens at construction time).
+pulse fusion_test_new(w: int, h: int) -> Fusion {
+    shadow e = fusion_new(w, h)
+    fusion_theme_dark(e)
+    return e
+}
+
+// One deterministic frame: layout, then paint into the software
+// framebuffer. Returns the display-list command count a GPU
+// shell would have received for the same frame.
+pulse fusion_test_frame(e: mut_ref Fusion) -> int {
+    fusion_layout(e)
+    fusion_render(e, e.th_bg)
+    return fusion_render_dl(e, e.th_bg)
+}
+
+// Advance the injected clock (animations, toast expiry, scroll
+// physics) and run a frame at the new time.
+pulse fusion_test_tick(e: mut_ref Fusion, now_ms: int) -> int {
+    fusion_tick(e, now_ms)
+    return fusion_test_frame(e)
+}
+
+// ---- finders (mounted scene: root + overlays, depth-first) ----
+
+pulse fusion_test_find_in(e: ref Fusion, id: int, mode: int,
+        key: str, kind: int, occurrence: int,
+        seen: mut_ref Vec<int>) -> int {
+    if fusion_node_valid(e, id) == 0 { return -1 }
+    shadow match = 0
+    if mode == 0 {
+        if e.node_key[id] == key { match = 1 }
+    }
+    if mode == 1 {
+        if e.text[id] == key { match = 1 }
+    }
+    if mode == 2 {
+        if e.kind[id] == kind { match = 1 }
+    }
+    if match == 1 {
+        if seen[0] == occurrence { return id }
+        seen[0] = seen[0] + 1
+    }
+    shadow child = e.first_child[id]
+    while child != -1 {
+        atom found = fusion_test_find_in(e, child, mode, key,
+            kind, occurrence, seen)
+        if found >= 0 { return found }
+        child = e.next_sibling[child]
+    }
+    return -1
+}
+
+pulse fusion_test_find(e: ref Fusion, mode: int, key: str,
+        kind: int, occurrence: int) -> int {
+    shadow seen: Vec<int> = spawn Vec<int> { }
+    seen.push(0)
+    if e.root >= 0 {
+        atom found = fusion_test_find_in(e, e.root, mode, key,
+            kind, occurrence, seen)
+        if found >= 0 { return found }
+    }
+    shadow i = 0
+    while i < e.overlay_stack.len() {
+        atom found = fusion_test_find_in(e, e.overlay_stack[i],
+            mode, key, kind, occurrence, seen)
+        if found >= 0 { return found }
+        i += 1
+    }
+    return -1
+}
+
+// Find by weave_key identity (the stable handle across rebuilds).
+pulse fusion_test_find_key(e: ref Fusion, key: str) -> int {
+    return fusion_test_find(e, 0, key, -1, 0)
+}
+
+// First node whose visible text matches exactly.
+pulse fusion_test_find_text(e: ref Fusion, text: str) -> int {
+    return fusion_test_find(e, 1, text, -1, 0)
+}
+
+// The n-th node (0-based) of a FUSION_* kind, depth-first.
+pulse fusion_test_find_kind(e: ref Fusion, kind: int,
+        occurrence: int) -> int {
+    return fusion_test_find(e, 2, "", kind, occurrence)
+}
+
+// ---- input injection (real pointer/key path) ----
+
+// Tap the centre of a node; returns the first queued event, or
+// -1 when the tap produced none (miss, disabled, scrim, ...).
+pulse fusion_test_tap(e: mut_ref Fusion, id: int) -> int {
+    if fusion_node_valid(e, id) == 0 { return -1 }
+    fusion_layout(e)
+    atom cx = fusion_abs_x(e, id) + e.w[id] / 2
+    atom cy = fusion_abs_y(e, id) + e.h[id] / 2
+    return fusion_test_tap_at(e, cx, cy)
+}
+
+pulse fusion_test_tap_at(e: mut_ref Fusion, px: int,
+        py: int) -> int {
+    fusion_pointer_down(e, px, py)
+    fusion_pointer_up(e, px, py)
+    return fusion_poll_event(e)
+}
+
+pulse fusion_test_tap_key(e: mut_ref Fusion, key: str) -> int {
+    atom id = fusion_test_find_key(e, key)
+    if id < 0 { return -1 }
+    return fusion_test_tap(e, id)
+}
+
+pulse fusion_test_tap_text(e: mut_ref Fusion, text: str) -> int {
+    atom id = fusion_test_find_text(e, text)
+    if id < 0 { return -1 }
+    return fusion_test_tap(e, id)
+}
+
+// One key through the real keyboard path (FUSION_KEY_* codes or
+// printable ASCII). Returns the first queued event or -1.
+pulse fusion_test_key(e: mut_ref Fusion, code: int) -> int {
+    fusion_key(e, code)
+    return fusion_poll_event(e)
+}
+
+// Type ASCII text into the focused field, byte by byte.
+pulse fusion_test_type(e: mut_ref Fusion, text: str) {
+    shadow i = 0
+    while i < text.len() {
+        fusion_key(e, cast(text.byte_at(i), int))
+        i += 1
+    }
+}
+
+// Drain every queued event into out; returns how many there were.
+pulse fusion_test_drain_events(e: mut_ref Fusion,
+        out: mut_ref Vec<int>) -> int {
+    shadow n = 0
+    shadow event = fusion_poll_event(e)
+    while event != -1 {
+        out.push(event)
+        n += 1
+        event = fusion_poll_event(e)
+    }
+    return n
+}
+
+// ---- assertions (1 = holds; pair with fusion_test_describe) ----
+
+pulse fusion_test_visible(e: ref Fusion, id: int) -> int {
+    if fusion_node_valid(e, id) == 0 { return 0 }
+    if e.mounted[id] == 0 { return 0 }
+    if e.w[id] <= 0 { return 0 }
+    if e.h[id] <= 0 { return 0 }
+    if e.alpha[id] <= 0 { return 0 }
+    atom x = fusion_abs_x(e, id)
+    atom y = fusion_abs_y(e, id)
+    if x + e.w[id] <= 0 { return 0 }
+    if y + e.h[id] <= 0 { return 0 }
+    if x >= e.fb_w { return 0 }
+    if y >= e.fb_h { return 0 }
+    return 1
+}
+
+pulse fusion_test_expect_text(e: ref Fusion, id: int,
+        text: str) -> int {
+    if fusion_node_valid(e, id) == 0 { return 0 }
+    if e.text[id] == text { return 1 }
+    return 0
+}
+
+pulse fusion_test_expect_bounds(e: ref Fusion, id: int,
+        x: int, y: int, w: int, h: int) -> int {
+    if fusion_node_valid(e, id) == 0 { return 0 }
+    if fusion_abs_x(e, id) != x { return 0 }
+    if fusion_abs_y(e, id) != y { return 0 }
+    if e.w[id] != w { return 0 }
+    if e.h[id] != h { return 0 }
+    return 1
+}
+
+// One-line node description for failure messages:
+// "node=12 kind=3 x=10 y=20 w=120 h=48 text=Save key=save-btn".
+pulse fusion_test_describe(e: ref Fusion, id: int) -> str {
+    if fusion_node_valid(e, id) == 0 {
+        return f"node={id} invalid"
+    }
+    shadow out = f"node={id} kind={e.kind[id]}"
+    out += f" x={fusion_abs_x(e, id)} y={fusion_abs_y(e, id)}"
+    out += f" w={e.w[id]} h={e.h[id]}"
+    if e.text[id].len() > 0 { out += " text=" + e.text[id] }
+    if e.node_key[id].len() > 0 {
+        out += " key=" + e.node_key[id]
+    }
+    return out
+}
+
+// Layout-audit gate: 1 when the mounted scene has no findings
+// of the given code (-1 = no findings at all). Print
+// fusion_audit_report on failure to see why.
+pulse fusion_test_audit_clean(e: mut_ref Fusion,
+        code: int) -> int {
+    fusion_layout(e)
+    shadow a = fusion_audit(e)
+    if code < 0 {
+        if fusion_audit_count(a) == 0 { return 1 }
+        return 0
+    }
+    if fusion_audit_count_code(a, code) == 0 { return 1 }
+    return 0
+}
