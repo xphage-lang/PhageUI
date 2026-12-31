@@ -7,6 +7,36 @@ and web apps.
 
 ## [Unreleased]
 
+### Added (desktop Linux GPU backend completion, 2026-12-31)
+
+- Shaped text on desktop (DL kind 6): HarfBuzz shaping +
+  FreeType rasterise + fontconfig discovery into the packed
+  premultiplied RGBA atlas (Android contract), colour emoji
+  saturated RGB, metrics feedback via
+  `fusion_text_metrics_provide`; shared shell core
+  (`shell_core.hpp`) for the X11 and Wayland runners.
+- X11 clipboard (CLIPBOARD + PRIMARY, UTF8_STRING, INCR both
+  directions) wired to `fusion_clipboard_*`; XIM input
+  method with preedit callbacks and dead-key compose
+  fallback wired to `fusion_ime_*`; HiDPI display scale
+  from Xft.dpi / XRANDR driving window + raster scale.
+- Wayland shell: xdg-shell toplevel (wayland-scanner
+  generation; vendored wire-compatible protocol subset when
+  wayland-protocols is absent), `VK_KHR_wayland_surface`
+  swapchain with loud wl_shm fallback, xkbcommon keyboard,
+  pointer/wheel, wl_output scale. Protocol-proven against
+  the repo test compositor (loader-WSI swapchain presented,
+  pixels verified); X11 swapchain presented on lavapipe
+  under Xvfb, capture pixel-identical to offscreen.
+  Real-compositor + real-GPU presentation not yet proven
+  (host ICDs are SwiftShader/lavapipe only). Wayland clipboard/IME not yet
+  wired (loud log, engine-internal clipboard).
+- Desktop checks extended (`tests/desktop/run_desktop.sh`):
+  shaper/HiDPI/compose units, shaped Bangla+emoji offscreen
+  ink checks, Xvfb clipboard/IME round-trip + INCR protocol
+  unit, Xft.dpi scale-2 window, Wayland protocol proof;
+  Xvfb window capture remains pixel-identical to offscreen.
+
 ### Added (Windows desktop shell, 2026-12-31)
 
 - Windows shell (`backends/desktop/windows/`): Win32

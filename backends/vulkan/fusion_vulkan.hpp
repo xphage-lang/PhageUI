@@ -11,9 +11,9 @@
 //
 // Two presentation modes share pipeline/descriptors/vertex
 // format: swapchain (Android VK_KHR_android_surface, desktop
-// Linux VK_KHR_xlib_surface, desktop macOS
-// VK_EXT_metal_surface over MoltenVK, desktop Windows
-// VK_KHR_win32_surface; any VkSurfaceKHR works) and
+// Linux VK_KHR_xlib_surface / VK_KHR_wayland_surface,
+// desktop macOS VK_EXT_metal_surface over MoltenVK, desktop
+// Windows VK_KHR_win32_surface; any VkSurfaceKHR works) and
 // offscreen image + readback (host exact-pixel test,
 // tests/vulkan/). Proof honesty: this code is compile-verified
 // for Android arm64/armv7/x86_64 and host-tested offscreen
@@ -605,6 +605,35 @@ class Renderer {
             return VK_NULL_HANDLE;
         }
         return surface;
+    }
+#endif
+#ifdef VK_USE_PLATFORM_WAYLAND_KHR
+    // VK_KHR_wayland_surface: wl_display/wl_surface ->
+    // VkSurfaceKHR (desktop Linux Wayland shell,
+    // backends/desktop/linux/wayland_shell.cpp.inc). Same
+    // dynamic-resolution contract as the Xlib surface:
+    // VK_NULL_HANDLE + last_error on failure, never a crash.
+    VkSurfaceKHR create_wayland_surface(wl_display *display,
+                                        wl_surface *surface) {
+        PFN_vkCreateWaylandSurfaceKHR create_fn =
+            (PFN_vkCreateWaylandSurfaceKHR)vkGetInstanceProcAddr_(
+                instance_, "vkCreateWaylandSurfaceKHR");
+        if (!create_fn) {
+            fail_msg("vkCreateWaylandSurfaceKHR missing "
+                     "(VK_KHR_wayland_surface unsupported)");
+            return VK_NULL_HANDLE;
+        }
+        VkWaylandSurfaceCreateInfoKHR ci{};
+        ci.sType = VK_STRUCTURE_TYPE_WAYLAND_SURFACE_CREATE_INFO_KHR;
+        ci.display = display;
+        ci.surface = surface;
+        VkSurfaceKHR vk_surface = VK_NULL_HANDLE;
+        VkResult r = create_fn(instance_, &ci, nullptr, &vk_surface);
+        if (r != VK_SUCCESS) {
+            fail("vkCreateWaylandSurfaceKHR", r);
+            return VK_NULL_HANDLE;
+        }
+        return vk_surface;
     }
 #endif
     void wait_idle() {

@@ -1,0 +1,50 @@
+// shaped_scene.xp -- desktop shaped-text proof scene.
+// Same build_Widgets/absorb_event/update_Widgets contract as
+// examples/widgets.xp, but the labels are shaped clusters
+// (DL kind 6): Bengali conjuncts, a ZWJ emoji sequence, a flag
+// pair and Devanagari, plus a text field for clipboard/IME tests.
+// Built by tests/desktop/run_desktop.sh via FUSION_SCENE.
+
+pulse build_Widgets(e: mut_ref Fusion) -> int {
+    atom root = fusion_orbit(e)
+    weave_align(e, root, FUSION_STRETCH)
+    weave_background(e, root, "#12121E")
+    weave_padding(e, root, 20, 20)
+    weave_gap(e, root, 16)
+
+    atom title = fusion_vision(e, "Shaped text")
+    weave_font_size(e, title, 24)
+    weave_foreground(e, title, "#FFFFFF")
+    fusion_add(e, root, title)
+
+    atom bangla = fusion_vision(e, "বাংলা ক্ষ স্ত্রী")
+    weave_font_size(e, bangla, 32)
+    weave_foreground(e, bangla, "#FFFFFF")
+    fusion_add(e, root, bangla)
+
+    atom bangla2 = fusion_vision(e, "আমার সোনার বাংলা")
+    weave_font_size(e, bangla2, 24)
+    weave_font_weight(e, bangla2, 700)
+    weave_foreground(e, bangla2, "#8FE3FF")
+    fusion_add(e, root, bangla2)
+
+    atom emoji = fusion_vision(e, "😀 🇧🇩 👩‍💻 ❤️")
+    weave_font_size(e, emoji, 32)
+    weave_foreground(e, emoji, "#FFFFFF")
+    fusion_add(e, root, emoji)
+
+    atom arabic = fusion_vision(e, "नमस्ते दुनिया")
+    weave_font_size(e, arabic, 28)
+    weave_foreground(e, arabic, "#FFD28F")
+    fusion_add(e, root, arabic)
+
+    atom field = fusion_text_field(e, "Type here", 1)
+    fusion_add(e, root, field)
+    return root
+}
+
+pulse update_Widgets(e: mut_ref Fusion) {
+}
+
+pulse absorb_event(e: mut_ref Fusion, action: int) {
+}

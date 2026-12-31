@@ -5,8 +5,9 @@ Version: **2** (`FUSION_DL_VERSION` in
 reference shell; the Vulkan backend (`backends/vulkan/`,
 selectable, GLES3 fallback), the WebGPU backend
 (`backends/webgpu/`, selectable in the web demo, software
-fallback) and the Linux desktop shell (`backends/desktop/`,
-X11 + Vulkan, blit fallback) consume the identical list and
+fallback) and the Linux desktop shells (`backends/desktop/`,
+X11 + Wayland + Vulkan, loud blit/shm fallbacks) consume the
+identical list and
 vertex layout (portable builder:
 `backends/common/fusion_dl_vertex.hpp`, mirrored in JS);
 the software rasteriser is the golden oracle.
@@ -16,12 +17,12 @@ with CoreText shaping; the Windows shell
 (`backends/desktop/windows/`, Win32 +
 `VK_KHR_win32_surface`) consumes it with DirectWrite
 shaping; iOS is future roadmap — Android is the current
-focus. Proof levels per
-shell live in each backend README; a shell that cannot
-honour a kind/capability must say so loudly (Linux desktop
-kind 6 currently logs and paints nothing; WebGPU kind 6
-shapes via the browser text stack; macOS kind 6 shapes via
-CoreText).
+focus. Proof levels per shell live in each backend README;
+a shell that cannot honour a kind/capability must say so
+loudly (WebGPU kind 6 shapes via the browser text stack;
+Linux desktop kind 6 shapes via HarfBuzz/FreeType; macOS
+kind 6 shapes via CoreText; Windows kind 6 shapes via
+DirectWrite).
 
 ## Contract
 
@@ -94,9 +95,10 @@ platform shaper receives the whole sequence.
 
 Shaping itself is the platform shell's (Android Paint =
 HarfBuzz/Minikin + FreeType). HarfBuzz is NOT embedded in the
-engine; embedding it is the P2 item for desktop/web shells
-that have no platform shaper to borrow, and is not claimed
-until it is actually linked and verified.
+engine; the Linux desktop shells link it directly
+(`backends/desktop/linux/text_shaper.hpp`, fontconfig
+discovery, same packed-atlas/metrics contract, verified by
+`tests/desktop/run_desktop.sh`).
 
 JNI contract (Android): the shell resolves the Java
 rasteriser by name + JNI signature; a signature mismatch
