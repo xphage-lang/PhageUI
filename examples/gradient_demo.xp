@@ -1,0 +1,88 @@
+extern "C" {
+    pulse xprt_arg_count() -> int
+    pulse xprt_arg_get(i: int) -> str
+}
+// gradient_demo.xp -- gradient backgrounds, theme preset and
+// high-level animation presets on a professional light screen.
+// Deterministic: injected clock, software render, screenshot.
+//
+//   ./a.out <out-dir>
+
+pulse main() -> int {
+    shadow out_dir = "."
+    if xprt_arg_count() > 1 { out_dir = xprt_arg_get(1) }
+
+    shadow e = fusion_test_new(390, 700)
+    fusion_theme_preset(e, "ocean")
+
+    atom root = fusion_orbit(e)
+    weave_padding(e, root, 20, 24)
+    weave_gap(e, root, 16)
+    e.bg[root] = e.th_bg
+    fusion_set_root(e, root)
+
+    atom title = fusion_vision(e, "Gradient design")
+    weave_typography(e, title, FUSION_FONT_DISPLAY,
+        FUSION_WEIGHT_SEMIBOLD)
+    e.fg[title] = e.th_text
+    fusion_add(e, root, title)
+
+    atom hero = fusion_orbit(e)
+    weave_fill_width(e, hero)
+    weave_height(e, hero, 180)
+    weave_corner_radius(e, hero, 24)
+    weave_padding(e, hero, 24, 24)
+    weave_gap(e, hero, 10)
+    weave_gradient(e, hero, "#0277BD", "#26A69A",
+        FUSION_GRAD_DIAGONAL)
+    fusion_add(e, root, hero)
+    atom hero_title = fusion_vision(e, "Ocean preset")
+    weave_typography(e, hero_title, FUSION_FONT_HEADLINE,
+        FUSION_WEIGHT_SEMIBOLD)
+    e.fg[hero_title] = fusion_color("#FFFFFF")
+    fusion_add(e, hero, hero_title)
+    atom hero_sub = fusion_vision(e,
+        "Diagonal gradient, rounded corners, white text.")
+    e.fg[hero_sub] = fusion_color("#E1F5FE")
+    weave_fill_width(e, hero_sub)
+    fusion_add(e, hero, hero_sub)
+
+    atom sunset = fusion_orbit(e)
+    weave_fill_width(e, sunset)
+    weave_height(e, sunset, 110)
+    weave_corner_radius(e, sunset, 20)
+    weave_padding(e, sunset, 24, 20)
+    weave_gradient(e, sunset, "#FB8C00", "#D81B60",
+        FUSION_GRAD_HORIZONTAL)
+    fusion_add(e, root, sunset)
+    atom sunset_label = fusion_vision(e, "Horizontal gradient")
+    weave_typography(e, sunset_label, FUSION_FONT_TITLE,
+        FUSION_WEIGHT_SEMIBOLD)
+    e.fg[sunset_label] = fusion_color("#FFFFFF")
+    fusion_add(e, sunset, sunset_label)
+
+    atom cta = fusion_trigger(e, "Get started", 200)
+    weave_fill_width(e, cta)
+    weave_height(e, cta, 56)
+    weave_corner_radius(e, cta, 16)
+    weave_gradient(e, cta, "#5E35B1", "#3949AB",
+        FUSION_GRAD_HORIZONTAL)
+    e.fg[cta] = fusion_color("#FFFFFF")
+    fusion_add(e, root, cta)
+
+    // High-level animation: staggered entrance, settled by t=900.
+    shadow nodes: Vec<int> = spawn Vec<int> { }
+    nodes.push(hero)
+    nodes.push(sunset)
+    nodes.push(cta)
+    fusion_stagger_in(e, nodes, 300, 120)
+    fusion_tick(e, 900)
+
+    fusion_test_frame(e)
+    shadow audit = fusion_audit(e)
+    beam fusion_audit_report(e, audit)
+    atom png = fusion_save_png(e, out_dir + "/gradient_demo.png")
+    beam f"screenshot png={png} -> {out_dir}/gradient_demo.png"
+    if png == 0 { return 1 }
+    return 0
+}
