@@ -27,7 +27,8 @@ export TMPDIR=$WORK
 # tools/xui_compile.py in the same commit.
 set -- "$ROOT/src/aeoncorex/fusion/fusion.xp" "$ROOT/src/aeoncorex/fusion/font/font.xp" "$ROOT/src/aeoncorex/fusion/core/core.xp" \
     "$ROOT/src/aeoncorex/fusion/widgets/widgets.xp" "$ROOT/src/aeoncorex/fusion/text/text.xp" "$ROOT/src/aeoncorex/fusion/layout/layout.xp" \
-    "$ROOT/src/aeoncorex/fusion/input/input.xp" "$ROOT/src/aeoncorex/fusion/animation/animation.xp" "$ROOT/src/aeoncorex/fusion/render/render.xp" "$ROOT/src/aeoncorex/fusion/resource/resource.xp"
+    "$ROOT/src/aeoncorex/fusion/input/input.xp" "$ROOT/src/aeoncorex/fusion/animation/animation.xp" "$ROOT/src/aeoncorex/fusion/render/render.xp" "$ROOT/src/aeoncorex/fusion/resource/resource.xp" \
+    "$ROOT/src/aeoncorex/fusion/kit/kit.xp" "$ROOT/src/aeoncorex/fusion/audit/audit.xp" "$ROOT/src/aeoncorex/fusion/testing/testing.xp"
 
 echo "== JNI text-bridge signature contract =="
 # Regression guard (phone report 2026-12-15): the shell looked
