@@ -64,7 +64,13 @@ TEXT_LIBS=$(pkg-config --libs harfbuzz freetype2 fontconfig)
     "$ROOT/src/aeoncorex/fusion/input/input.xp" \
     "$ROOT/src/aeoncorex/fusion/animation/animation.xp" \
     "$ROOT/src/aeoncorex/fusion/render/render.xp" \
-    "$ROOT/src/aeoncorex/fusion/resource/resource.xp" >/dev/null)
+    "$ROOT/src/aeoncorex/fusion/resource/resource.xp" \
+    "$ROOT/src/aeoncorex/fusion/kit/kit.xp" \
+    "$ROOT/src/aeoncorex/fusion/semantics/semantics.xp" \
+    "$ROOT/src/aeoncorex/fusion/actions/actions.xp" \
+    "$ROOT/src/aeoncorex/fusion/editor/editor.xp" \
+    "$ROOT/src/aeoncorex/fusion/audit/audit.xp" \
+    "$ROOT/src/aeoncorex/fusion/testing/testing.xp" >/dev/null)
 sed 's/^int main(/int xp_unused_main(/' "$WORK/a.out_gen.cpp" \
     > "$WORK/fusion_desktop.cpp"
 cat "$SHELL_INC" >> "$WORK/fusion_desktop.cpp"
