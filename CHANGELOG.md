@@ -121,12 +121,15 @@ and web apps.
   `VK_EXT_metal_surface` surface creation, macOS
   loader/MoltenVK dlopen search (`$FUSION_VULKAN_LIB`
   override), and clean re-init after shutdown.
-- CI gains a `macos-shell` job (macOS runner): real-SDK
-  compile, Homebrew MoltenVK, `--text-test`, pixel-checked
-  `--offscreen`, and 30 `--require-vulkan` window frames
-  with capture matching offscreen. Proof levels and honest
-  limits in `backends/desktop/macos/README.md`. No Fusion
-  release (hold stands).
+- CI gains a `macos-shell` job (macOS arm64 runner):
+  real-SDK compile, Homebrew MoltenVK, `--text-test`,
+  pixel-checked `--offscreen`, and 30 `--require-vulkan`
+  window frames with capture matching offscreen — green
+  2026-12-31 (Apple Paravirtual device, swapchain
+  presentation, CoreText Bengali/emoji ink + colour
+  counts). Proof levels and honest limits in
+  `backends/desktop/macos/README.md`. No Fusion release
+  (hold stands).
 ### Added (kit virtual list, geometry-matrix testing)
 
 - Kit virtual list (`fusion_virtual_list`, `kit.xp`): keyed

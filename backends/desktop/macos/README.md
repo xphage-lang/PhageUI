@@ -131,13 +131,19 @@ in points.
   internal and C++ errors; it does **not** prove the real
   macOS SDK accepts the code.
 - The `macos-shell` CI job (`.github/workflows/ci.yml`,
-  macOS runner) compiles against the real SDK, installs
-  MoltenVK via Homebrew, and runs `--text-test`,
-  `--offscreen` (pixel-checked: 420×760, app-bar corner,
-  rich colours) and `--frames 30 --require-vulkan
-  --capture` (capture pixel-identical to offscreen). Its
-  result is the compile + MoltenVK presentation proof;
-  this section is updated with the outcome when it runs.
+  macOS arm64 runner, Homebrew MoltenVK) is green
+  (2026-12-31): real-SDK compile + link, `--text-test`
+  CoreText Bengali/emoji cluster at 2× (advance 161.1px,
+  182×66 bitmap, 1826 ink pixels, 646 saturated-colour
+  emoji pixels), `--offscreen` on the runner's Apple
+  Paravirtual device (204 DL commands, 420×760, 1855
+  distinct colours, app-bar corner exact), and
+  `--frames 30 --require-vulkan --capture` presenting 30
+  swapchain frames (`mode=swapchain`, portability subset
+  enabled) with the capture pixel-identical to the
+  offscreen render. The runner window was height-clamped
+  by its display (420×653 drawable, backing 1.0), so Retina
+  backing > 1 is not covered by this proof.
 - **Not yet proven:** interactive use on a real Mac
   (Retina backing changes across displays, IME composition
   feel with a real input method, clipboard round-trip with
