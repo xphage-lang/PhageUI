@@ -99,3 +99,93 @@ jobs:
           assert tw > 40 and th > 20, "shaped cluster bitmap size"
           print("MACOS PIXELS OK")
           PYEOF
+  windows-shell:
+    # Real Windows runner: builds the Win32 shell natively
+    # with MSVC and runs it over SwiftShader (CPU Vulkan --
+    # presentation plumbing proof, not real-GPU proof):
+    # DirectWrite shaped-text test, offscreen readback, and
+    # 30 presented window frames with --require-vulkan so
+    # the oracle fallback cannot mask a broken swapchain.
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: xphage-lang/setup-xphage@v1
+      - name: Install Vulkan SDK headers + SwiftShader
+        uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          install_swiftshader: true
+      - name: Build Windows shell (MSVC)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          xphage --version
+          Get-ChildItem "$HOME\.xphage" -Recurse `
+            -Include xprt.c,libxprt.a -ErrorAction SilentlyContinue |
+            ForEach-Object { $_.FullName }
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
+            -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+            -property installationPath
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation `
+            -DevCmdArguments "-arch=x64"
+          $env:XPHAGE = (Get-Command xphage).Source
+          & backends\desktop\windows\build.ps1 `
+            "$env:RUNNER_TEMP\fusion-desktop.exe"
+          if ($LASTEXITCODE -ne 0) { throw "build.ps1 failed" }
+      - name: DirectWrite shaped-text test
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          & "$env:RUNNER_TEMP\fusion-desktop.exe" `
+            --text-test "$env:RUNNER_TEMP\text.ppm"
+          if ($LASTEXITCODE -ne 0) { throw "text-test failed" }
+      - name: SwiftShader offscreen render
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          & "$env:RUNNER_TEMP\fusion-desktop.exe" `
+            --offscreen "$env:RUNNER_TEMP\offscreen.ppm"
+          if ($LASTEXITCODE -ne 0) { throw "offscreen failed" }
+      - name: Window presentation (30 frames, swapchain required)
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          & "$env:RUNNER_TEMP\fusion-desktop.exe" --frames 30 `
+            --require-vulkan `
+            --capture "$env:RUNNER_TEMP\capture.ppm"
+          if ($LASTEXITCODE -ne 0) { throw "window presentation failed" }
+      - name: Pixel checks
+        shell: pwsh
+        run: |
+          python - "$env:RUNNER_TEMP" @'
+          import pathlib, sys
+          work = pathlib.Path(sys.argv[1])
+          def read_ppm(name):
+              data = (work / name).read_bytes()
+              head, px = data.split(b"255\n", 1)
+              dims = head.split()
+              assert dims[0] == b"P6", (name, head)
+              return int(dims[1]), int(dims[2]), px
+          w, h, px = read_ppm("offscreen.ppm")
+          assert (w, h) == (420, 760), (w, h)
+          colors = {}
+          for i in range(0, len(px), 3):
+              c = tuple(px[i:i+3])
+              colors[c] = colors.get(c, 0) + 1
+          print(f"offscreen {w}x{h} distinct={len(colors)} "
+                f"corner={tuple(px[0:3])}")
+          assert tuple(px[0:3]) == (108, 99, 255), "app-bar primary corner"
+          assert len(colors) > 100, "rich scene colours"
+          cw, ch, cpx = read_ppm("capture.ppm")
+          assert (cw, ch) == (420, 760), (cw, ch)
+          diff = sum(1 for i in range(0, len(px), 3)
+                     if cpx[i:i+3] != px[i:i+3])
+          print(f"capture {cw}x{ch} pixels differing from "
+                f"offscreen: {diff}")
+          assert diff == 0, "capture must match offscreen at scale 1"
+          tw, th, tpx = read_ppm("text.ppm")
+          print(f"text-test {tw}x{th}")
+          assert tw > 40 and th > 20, "shaped cluster bitmap size"
+          print("WINDOWS PIXELS OK")
+          '@

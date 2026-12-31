@@ -243,8 +243,12 @@ headless and deterministic:
   (`backends/desktop/macos/`): AppKit + `CAMetalLayer` over
   MoltenVK, CoreText shaped text, NSPasteboard clipboard,
   NSTextInputClient IME, HiDPI, loud oracle fallback;
-  proof levels in its README (macOS CI job). Windows shell
-  is future roadmap only.
+  proof levels in its README (macOS CI job). Windows
+  desktop shell (`backends/desktop/windows/`): Win32 +
+  `VK_KHR_win32_surface` over the shared Vulkan core,
+  DirectWrite shaped text, `CF_UNICODETEXT` clipboard,
+  IMM IME, per-monitor HiDPI, loud oracle fallback;
+  proof levels in its README (Windows CI job).
 - Kit controls (`kit/kit.xp`), composed from existing node kinds:
   card, accordion, select dropdown, anchored tooltip (placement
   flip + screen clamp; unanchored bottom-pill fallback), skeleton

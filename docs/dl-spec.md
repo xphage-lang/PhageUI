@@ -12,8 +12,11 @@ vertex layout (portable builder:
 the software rasteriser is the golden oracle.
 The macOS shell (`backends/desktop/macos/`, AppKit +
 CAMetalLayer over MoltenVK) consumes the identical list
-with CoreText shaping; Windows/iOS shells are future
-roadmap — Android is the current focus. Proof levels per
+with CoreText shaping; the Windows shell
+(`backends/desktop/windows/`, Win32 +
+`VK_KHR_win32_surface`) consumes it with DirectWrite
+shaping; iOS is future roadmap — Android is the current
+focus. Proof levels per
 shell live in each backend README; a shell that cannot
 honour a kind/capability must say so loudly (Linux desktop
 kind 6 currently logs and paints nothing; WebGPU kind 6

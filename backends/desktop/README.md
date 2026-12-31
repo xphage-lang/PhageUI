@@ -2,10 +2,10 @@
 
 Native window shells consuming the same Fusion display
 list (DL v2, kinds 0–6) as Android GLES3/Vulkan and
-WebGPU: Linux/X11 and macOS/AppKit. Android remains the
-product focus (Windows is future roadmap); this is the
-desktop proof slice, not a release — the Fusion release
-hold stands.
+WebGPU: Linux/X11, macOS/AppKit and Windows/Win32.
+Android remains the product focus; this is the desktop
+proof slice, not a release — the Fusion release hold
+stands.
 
 ## Layout
 
@@ -18,7 +18,10 @@ macos/               AppKit + CAMetalLayer shell over
                      CoreText shaped text, NSPasteboard
                      clipboard, NSTextInputClient IME,
                      HiDPI; see macos/README.md
-windows/README.md    future: D3D12/Win32 status, no code yet
+windows/             Win32 shell over VK_KHR_win32_surface,
+                     DirectWrite shaped text, CF_UNICODETEXT
+                     clipboard, IMM IME, per-monitor HiDPI;
+                     see windows/README.md
 ../common/           portable DL -> vertex builder (shared)
 ../vulkan/           Vulkan renderer core (shared with Android)
 ../../tests/desktop/ vertex unit test + build/offscreen/window checks
@@ -89,4 +92,7 @@ sh tests/desktop/run_desktop.sh               # full checks
   scale reporting beyond window-size scaling. The macOS
   shell wires all of those (CoreText, NSPasteboard,
   NSTextInputClient, backingScaleFactor) — proof levels in
-  `macos/README.md`. Windows shell is future roadmap.
+  `macos/README.md`. The Windows shell wires the same set
+  (DirectWrite, CF_UNICODETEXT, IMM IME, per-monitor DPI)
+  over `VK_KHR_win32_surface` — proof levels in
+  `windows/README.md`.

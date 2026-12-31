@@ -12,8 +12,9 @@
 // Two presentation modes share pipeline/descriptors/vertex
 // format: swapchain (Android VK_KHR_android_surface, desktop
 // Linux VK_KHR_xlib_surface, desktop macOS
-// VK_EXT_metal_surface over MoltenVK; any VkSurfaceKHR
-// works) and offscreen image + readback (host exact-pixel test,
+// VK_EXT_metal_surface over MoltenVK, desktop Windows
+// VK_KHR_win32_surface; any VkSurfaceKHR works) and
+// offscreen image + readback (host exact-pixel test,
 // tests/vulkan/). Proof honesty: this code is compile-verified
 // for Android arm64/armv7/x86_64 and host-tested offscreen
 // when an ICD exists; on-device Android swapchain presentation
@@ -21,7 +22,17 @@
 // proof levels live in backends/desktop/README.md.
 #pragma once
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
 #include <dlfcn.h>
+#endif
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -472,7 +483,14 @@ class Renderer {
             vkDestroyInstance_(instance_, nullptr);
             instance_ = VK_NULL_HANDLE;
         }
-        if (lib_) { dlclose(lib_); lib_ = nullptr; }
+        if (lib_) {
+#ifdef _WIN32
+            FreeLibrary((HMODULE)lib_);
+#else
+            dlclose(lib_);
+#endif
+            lib_ = nullptr;
+        }
         physical_ = VK_NULL_HANDLE;
         queue_family_ = 0;
         queue_ = VK_NULL_HANDLE;
@@ -557,6 +575,33 @@ class Renderer {
         VkResult r = create_fn(instance_, &ci, nullptr, &surface);
         if (r != VK_SUCCESS) {
             fail("vkCreateMetalSurfaceEXT", r);
+            return VK_NULL_HANDLE;
+        }
+        return surface;
+    }
+#endif
+#ifdef VK_USE_PLATFORM_WIN32_KHR
+    // VK_KHR_win32_surface: HWND -> VkSurfaceKHR (desktop
+    // Windows shell, backends/desktop/windows/). Same
+    // dynamic-resolution contract as the other surfaces:
+    // VK_NULL_HANDLE + last_error on failure, never a crash.
+    VkSurfaceKHR create_win32_surface(HWND window) {
+        PFN_vkCreateWin32SurfaceKHR create_fn =
+            (PFN_vkCreateWin32SurfaceKHR)vkGetInstanceProcAddr_(
+                instance_, "vkCreateWin32SurfaceKHR");
+        if (!create_fn) {
+            fail_msg("vkCreateWin32SurfaceKHR missing "
+                     "(VK_KHR_win32_surface unsupported)");
+            return VK_NULL_HANDLE;
+        }
+        VkWin32SurfaceCreateInfoKHR ci{};
+        ci.sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR;
+        ci.hinstance = GetModuleHandleW(nullptr);
+        ci.hwnd = window;
+        VkSurfaceKHR surface = VK_NULL_HANDLE;
+        VkResult r = create_fn(instance_, &ci, nullptr, &surface);
+        if (r != VK_SUCCESS) {
+            fail("vkCreateWin32SurfaceKHR", r);
             return VK_NULL_HANDLE;
         }
         return surface;
@@ -1179,6 +1224,13 @@ class Renderer {
         if (const char *env = getenv("FUSION_VULKAN_LIB"))
             if (*env) names.push_back(env);
         const char *candidates[] = {
+#ifdef _WIN32
+            // The Windows Vulkan loader ships with GPU
+            // drivers / the LunarG SDK as vulkan-1.dll in
+            // System32; SwiftShader's loader+ICD pair also
+            // answers to this name next to the executable.
+            "vulkan-1.dll",
+#else
             "libvulkan.so", "libvulkan.so.1",
             "libvulkan.1.dylib", "libvulkan.dylib",
             "libMoltenVK.dylib",
@@ -1186,11 +1238,16 @@ class Renderer {
             "/usr/local/lib/libvulkan.1.dylib",
             "/opt/homebrew/lib/libMoltenVK.dylib",
             "/usr/local/lib/libMoltenVK.dylib",
+#endif
         };
         for (const char *n : candidates) names.push_back(n);
         std::string tried;
         for (const std::string &n : names) {
+#ifdef _WIN32
+            lib_ = (void *)LoadLibraryA(n.c_str());
+#else
             lib_ = dlopen(n.c_str(), RTLD_NOW | RTLD_LOCAL);
+#endif
             if (lib_) {
                 log(("vulkan library: " + n).c_str());
                 break;
@@ -1202,10 +1259,20 @@ class Renderer {
             return fail_msg(
                 "no Vulkan library loadable (tried " + tried +
                 "); on macOS install MoltenVK + the Vulkan "
-                "loader (brew install molten-vk vulkan-loader) "
-                "or set FUSION_VULKAN_LIB");
+                "loader (brew install molten-vk vulkan-loader), "
+                "on Windows install a Vulkan-capable GPU driver "
+                "or the LunarG Vulkan SDK, or set "
+                "FUSION_VULKAN_LIB");
+#ifdef _WIN32
+        {
+            FARPROC proc = GetProcAddress((HMODULE)lib_,
+                                          "vkGetInstanceProcAddr");
+            memcpy(&vkGetInstanceProcAddr_, &proc, sizeof(proc));
+        }
+#else
         vkGetInstanceProcAddr_ = (PFN_vkGetInstanceProcAddr)
             dlsym(lib_, "vkGetInstanceProcAddr");
+#endif
         if (!vkGetInstanceProcAddr_)
             return fail_msg("vkGetInstanceProcAddr missing in libvulkan");
         vkCreateInstance_ = (PFN_vkCreateInstance)

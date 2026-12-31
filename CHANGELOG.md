@@ -7,6 +7,50 @@ and web apps.
 
 ## [Unreleased]
 
+### Added (Windows desktop shell, 2026-12-31)
+
+- Windows shell (`backends/desktop/windows/`): Win32
+  window presented through `VK_KHR_win32_surface` over the
+  shared Vulkan core and portable DL vertex builder
+  (`vulkan-1.dll` LoadLibrary()ed at runtime, no link-time
+  Vulkan dependency). Swapchain in device pixels
+  (per-monitor DPI awareness v2), recreated on resize /
+  DPI change / out-of-date. Modular C++ (`shell.cpp.inc` +
+  window / shell-state / text-atlas modules), appended to
+  the generated engine TU like the Android/Linux/macOS
+  shells; no widget logic outside XPhage. Builds cross
+  from Linux/macOS with MinGW-w64 (`build.sh`, static
+  libgcc/libstdc++) and natively with MSVC (`build.ps1`,
+  /MT) -- stock Windows system DLLs only.
+- DirectWrite shaped text (DL kind 6) rasterised through
+  Direct2D/WIC into the packed premultiplied RGBA atlas
+  (Android contract, colour emoji kept), batched metrics
+  via `fusion_text_metrics_provide`, registered asset
+  fonts via `AddFontResourceEx` (FR_PRIVATE) with loud
+  system-font fallback.
+- Input parity with the Linux/macOS shells (mouse, wheel
+  notch + precise, `FUSION_KEY_*`/ASCII/control mapping,
+  Ctrl chords), `CF_UNICODETEXT` clipboard through the
+  `fusion_clipboard_*` hook contract, and IMM IME through
+  `fusion_ime_*` (preedit, commit, cancel, candidate
+  anchor).
+- Loud fallback: no Vulkan loader / Win32 surface /
+  present queue logs the named error and blits the
+  software-oracle frame, labelled `mode=oracle-fallback`;
+  `--require-vulkan` makes it a hard failure for CI.
+  Modes: window, `--frames`, `--capture` (offscreen
+  readback, labelled), `--offscreen`, `--text-test`
+  (DirectWrite Bengali/emoji proof, no GPU).
+- Shared Vulkan core: Windows dynamic loading
+  (LoadLibrary/GetProcAddress, `vulkan-1.dll`) and
+  `create_win32_surface`, same dynamic-resolution
+  contract as the Android/Xlib/Metal surfaces.
+- CI: `windows-shell` job (MSVC build on a Windows
+  runner, DirectWrite text test, SwiftShader offscreen +
+  30-frame `--require-vulkan` window presentation, pixel
+  checks). SwiftShader is CPU Vulkan: presentation
+  plumbing proof, not real-GPU proof.
+
 ### Added (Fusion web backend complete: rebuilt wasm, IME, clipboard, metrics, 2026-12-31)
 
 - Rebuilt `examples/web/fusion_web.wasm` (1.17 MB stripped)
