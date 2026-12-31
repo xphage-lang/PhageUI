@@ -7,9 +7,15 @@ GPU API. This is its own repository, separate from the
 [XPhage compiler](https://github.com/xphage-lang/XPhage), as the
 compiler README planned.
 
-**Status: Stage 0 spec + Stage 1 core + Stage 2 phone GPU proof +
-Stage 3 widget set / `.xui` prototype + Stage 4 engine-on-GPU
-Android. Internal development, not a release, no public claims.**
+**Status: internal development, not a release, no public claims.**
+The engine has grown well past the original stage plan (SPEC.md):
+retained scene graph, professional widget + kit control sets,
+compiler-native `.xui` lowering, semantics/a11y tree, actions +
+keybindings, editor core, headless testing + layout audit, and
+Android GLES3/Vulkan, Linux desktop Vulkan and WebGPU backends
+behind one display list. There is no Fusion release yet, and none
+is cut until a stable version builds real Android and web apps
+(phone visual proof of the newest controls is still pending).
 The Android app is now the XPhage engine itself
 (`android/app_xp/main.xp` + `src/*.xp`, transpiled and
 cross-compiled with the XPhage runtime): layout, widgets,
@@ -18,10 +24,11 @@ hit-testing and paint run in XPhage, paint emits a display list
 triangles (rounded-rect SDF shader, per-command clip, gradient
 image command). The earlier native shell skeleton proof ran at
 60 FPS on a real phone (user-verified); the engine-on-GPU build
-user-verified on a real phone at 60 FPS. The `.xui`
-prototype compiler (`tools/xui_compile.py`, vision-book + README
-vocabulary) lowers declarative `.xui` to the builder API and renders;
-compiler-native lowering is implemented (see [SPEC.md](SPEC.md) §4b/§4c).
+user-verified on a real phone at 60 FPS. Declarative `.xui`
+lowers natively in the XPhage compiler to the builder API (see
+[SPEC.md](SPEC.md) §4b/§4c); `tools/xui_compile.py` remains as a
+test oracle for the original vocabulary and now also lowers the
+kit vocabulary (`examples/kit.xui`).
 
 ## Showcase
 
@@ -56,8 +63,8 @@ fusion Widgets {
 absorb "increment" { count = count + 1 }
 ```
 
-Compile and render it today through the prototype compiler
-(compiler-native `.xui` lowering implemented):
+Compile and render it today (compiler-native `.xui` lowering is
+implemented; the Python tool below is the test oracle):
 
 ```sh
 python3 tools/xui_compile.py examples/widgets.xui -o /tmp/widgets.xp --demo-clicks
@@ -168,13 +175,17 @@ headless and deterministic:
   image smoothly per degree (`fusion_set_image_hue`).
 - `flux` reactive state: bound `Vision(f"Count: {count}")` re-renders
   automatically on flux change through the generated update pulse
-  (`examples/flux_counter.xp`, `examples/widgets.xui`); no
-  compiler-level flux observer yet — the shell frame pulse is the
-  honest mechanism until `.xui` lowering lands in the compiler.
+  (`examples/flux_counter.xp`, `examples/widgets.xui`); `.xui` +
+  `flux` lower natively in the compiler — there is no separate
+  compiler-level flux observer, the generated update pulse driven
+  by the shell frame pulse is the mechanism.
 - `.xui` declarative compile: `examples/widgets.xui` (Scaffold,
   Signal cards, Input/Toggle/Slider/Image, Mesh, weave styles,
   emit/absorb) compiles via `tools/xui_compile.py`, builds with the
-  XPhage v0.2.0 compiler, and renders a verified screenshot.
+  latest XPhage compiler (v0.3.4), and renders a verified screenshot.
+  Kit vocabulary (`examples/kit.xui`: Card/Accordion/Select+Option/
+  Segmented+Segment/Stepper/Skeleton/Spinner) lowers the same way,
+  with reserved action-id spans so auto-assigned ids cannot collide.
 - Professional UI set (Stage A, `examples/pro.xui`): navigation
   stack with deep links/query params and animated push, overlay
   layer (dialog/bottom sheet/menu/toast with scrim, focus trap,
@@ -228,9 +239,31 @@ headless and deterministic:
   pixel-identical to offscreen (labelled blit-fallback on
   SwiftShader, which has no Xlib surface; real-GPU swapchain
   proof pending). Mac/Windows shells are future roadmap only.
-- 654/654 unit + 57/57 flux assertions, `.xui` compile+run, and
-  byte-exact golden PPM/PNG + golden-matrix comparison
-  (`tests/run_tests.sh`).
+- Kit controls (`kit/kit.xp`), composed from existing node kinds:
+  card, accordion, select dropdown, anchored tooltip (placement
+  flip + screen clamp; unanchored bottom-pill fallback), skeleton
+  loading bars, spinner, segmented control, stepper — 48px touch
+  targets, explicit semantics role/state per control.
+- Semantics tree (`semantics/semantics.xp`): derived flat snapshot
+  of the mounted scene (role/label/value/expanded/selected/
+  checked/disabled/focused/bounds), role/label queries, indented
+  agent dump and (node, generation)-keyed snapshot diff; the
+  TalkBack a11y tree reads the same explicit roles. Actions +
+  keybindings (`actions/actions.xp`): named actions, scoped
+  bubbling dispatch, kit default bindings. Editor core
+  (`editor/editor.xp`): multi-line buffer, 2D caret/selection,
+  word motion, undo/redo, gutter + visible-line geometry (byte
+  columns; grapheme/bidi/IME stay with the shell shaping layer).
+- Headless testing + layout audit (`testing/testing.xp`,
+  `audit/audit.xp`): deterministic frames with no window/GPU/wall
+  clock, find/tap/type by key, text, kind, role or label through
+  the real input path, and a pure-read auditor reporting overflow,
+  overlap, zero-size, undersized touch targets, text overflow and
+  unlabelled controls/roles.
+- 849/849 unit + 57/57 flux assertions, `.xui` compile+run
+  (including `examples/kit.xui`), and byte-exact golden PPM/PNG +
+  golden-matrix comparison (`tests/run_tests.sh`), built and run
+  with the latest compiler (v0.3.4).
 
 ## Run it
 
@@ -316,6 +349,12 @@ engine is P2, only when desktop/web needs it; measured metrics
 new atlas/editor/clipboard paths pending the next APK),
 TalkBack real-phone verification (provider + live regions +
 adjustable actions are wired; no phone TalkBack proof claimed),
+phone visual proof of the kit/semantics/editor controls, virtual
+list + geometry-matrix (phone width/text-scale/RTL/contrast)
+testing and `.xui` live preview (not yet built), semantics bounds
+are untransformed layout rects (TalkBack bounds are transformed),
+action chords are single key codes, and the editor core uses byte
+columns with whole-buffer undo snapshots,
 persistence/fling/pinch/split phone-feel verification on the
 next APK, haptics/share/notify hook implementations (clipboard
 + font registration + store hooks are performed by the Android
@@ -358,6 +397,11 @@ skipped for clean subtrees).
 - [examples/widgets.xui](examples/widgets.xui) — declarative widget screen (compiles via
   `tools/xui_compile.py` to `examples/widgets.xp`).
 - [examples/counter.xui](examples/counter.xui) — README target syntax reference.
+- [examples/pro.xui](examples/pro.xui) — professional UI set screen (nav, overlays, lazy list, pickers).
+- [examples/kit.xui](examples/kit.xui) / `examples/kit_demo.xp` — kit controls in `.xui` and builder-API form.
+- `examples/web/` — web demo (WebGPU display list with loud software fallback; see its README).
+- `backends/` — Vulkan core + Android shell, Linux desktop shell, WebGPU renderer (each with its own README and proof levels); `tools/` — `.xui` test-oracle compiler + font generator.
+- `CHANGELOG.md` — unreleased change log; no Fusion release is cut from it yet (see the hold above).
 - `android/` — engine-on-GPU APK build (`build-apk.sh`): XPhage app (`app_xp/main.xp`) + thin GLES3 shell (`app/src/main/cpp/shell.cpp.inc`); `main.c` is the retired Stage 2 skeleton proof.
 - `tests/test_fusion.xp`, `tests/run_tests.sh`, `tests/golden/` —
   assertions + golden screenshot.
