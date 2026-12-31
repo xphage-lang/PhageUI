@@ -1,0 +1,358 @@
+// audit.xp -- Fusion UI layout auditor.
+//
+// Responsibility: after layout, walk the mounted scene (root +
+// overlay stack) and report the layout defects a human or an AI
+// agent would otherwise only catch by looking at a screenshot:
+// children overflowing their parent, nodes overflowing the
+// screen, overlapping interactive siblings, zero-size nodes,
+// undersized touch targets, text wider than its box, interactive
+// nodes placed fully off-screen, and interactive nodes with no
+// accessible name. Pure read over the arena -- the audit never
+// mutates the engine, so it is safe to run every frame in debug
+// builds and as a CI gate in headless tests.
+// Depends on: core (arena), text (text measurement), input
+// (absolute position, focusable set), layout result fields.
+// Public API: FusionAudit forge, FUSION_AUDIT_* codes,
+// fusion_audit, fusion_audit_count, fusion_audit_count_code,
+// fusion_audit_code_name, fusion_audit_report.
+// Honest limits: geometry is the untransformed layout rect
+// (CSS-style transforms are paint-time, like the engine itself);
+// descendants of a scroll / lazy list may legitimately sit
+// outside their parent and the screen, so overflow and
+// off-screen findings are suppressed inside them; text overflow
+// uses the engine's own shaped measurement, the same numbers
+// paint uses.
+// Module map + canonical build list: src/MODULES.md.
+
+atom FUSION_AUDIT_OVERFLOW_PARENT: int = 1
+atom FUSION_AUDIT_OVERFLOW_SCREEN: int = 2
+atom FUSION_AUDIT_SIBLING_OVERLAP: int = 3
+atom FUSION_AUDIT_ZERO_SIZE: int = 4
+atom FUSION_AUDIT_TOUCH_TARGET: int = 5
+atom FUSION_AUDIT_TEXT_OVERFLOW: int = 6
+atom FUSION_AUDIT_OFFSCREEN_INTERACTIVE: int = 7
+atom FUSION_AUDIT_UNLABELLED: int = 8
+
+// One finding per row: code, node id, detail (the measured
+// amount: overflow px, overlap area, target shortfall, ...).
+forge FusionAudit {
+    codes: Vec<int>
+    nodes: Vec<int>
+    details: Vec<int>
+}
+
+pulse fusion_audit_new() -> FusionAudit {
+    shadow a = spawn FusionAudit {
+        codes: spawn Vec<int> { },
+        nodes: spawn Vec<int> { },
+        details: spawn Vec<int> { },
+    }
+    return a
+}
+
+pulse fusion_audit_add(a: mut_ref FusionAudit, code: int,
+        node: int, detail: int) {
+    a.codes.push(code)
+    a.nodes.push(node)
+    a.details.push(detail)
+}
+
+pulse fusion_audit_count(a: ref FusionAudit) -> int {
+    return a.codes.len()
+}
+
+pulse fusion_audit_count_code(a: ref FusionAudit,
+        code: int) -> int {
+    shadow n = 0
+    shadow i = 0
+    while i < a.codes.len() {
+        if a.codes[i] == code { n += 1 }
+        i += 1
+    }
+    return n
+}
+
+pulse fusion_audit_code_name(code: int) -> str {
+    if code == FUSION_AUDIT_OVERFLOW_PARENT {
+        return "overflow-parent"
+    }
+    if code == FUSION_AUDIT_OVERFLOW_SCREEN {
+        return "overflow-screen"
+    }
+    if code == FUSION_AUDIT_SIBLING_OVERLAP {
+        return "sibling-overlap"
+    }
+    if code == FUSION_AUDIT_ZERO_SIZE { return "zero-size" }
+    if code == FUSION_AUDIT_TOUCH_TARGET {
+        return "touch-target"
+    }
+    if code == FUSION_AUDIT_TEXT_OVERFLOW {
+        return "text-overflow"
+    }
+    if code == FUSION_AUDIT_OFFSCREEN_INTERACTIVE {
+        return "offscreen-interactive"
+    }
+    if code == FUSION_AUDIT_UNLABELLED { return "unlabelled" }
+    return "unknown"
+}
+
+// Interactive = takes pointer/keyboard activation. Mirrors the
+// input module's focusable set plus the trigger family.
+pulse fusion_audit_interactive(e: ref Fusion, id: int) -> int {
+    atom kind = e.kind[id]
+    if kind == FUSION_TRIGGER { return 1 }
+    if kind == FUSION_TEXT_FIELD { return 1 }
+    if kind == FUSION_TOGGLE { return 1 }
+    if kind == FUSION_SLIDER { return 1 }
+    if kind == FUSION_CHECKBOX { return 1 }
+    if kind == FUSION_RADIO { return 1 }
+    if kind == FUSION_CHIP { return 1 }
+    if kind == FUSION_LAZY_LIST { return 1 }
+    return 0
+}
+
+pulse fusion_audit_in_scroll(e: ref Fusion, id: int) -> int {
+    shadow cur = e.parent[id]
+    while cur != -1 {
+        if e.kind[cur] == FUSION_SCROLL { return 1 }
+        if e.kind[cur] == FUSION_LAZY_LIST { return 1 }
+        cur = e.parent[cur]
+    }
+    return 0
+}
+
+pulse fusion_audit_node(e: ref Fusion, a: mut_ref FusionAudit,
+        id: int) {
+    atom x = fusion_abs_x(e, id)
+    atom y = fusion_abs_y(e, id)
+    atom w = e.w[id]
+    atom h = e.h[id]
+    atom in_scroll = fusion_audit_in_scroll(e, id)
+    atom interactive = fusion_audit_interactive(e, id)
+
+    // Zero size: spacers and dividers are legitimately thin on
+    // one axis; flag only when both axes collapse, or an
+    // interactive node has no area at all.
+    if w <= 0 {
+        if h <= 0 {
+            fusion_audit_add(a, FUSION_AUDIT_ZERO_SIZE, id, 0)
+        } else {
+            if interactive == 1 {
+                fusion_audit_add(a, FUSION_AUDIT_ZERO_SIZE, id, 0)
+            }
+        }
+    } else {
+        if h <= 0 {
+            if interactive == 1 {
+                fusion_audit_add(a, FUSION_AUDIT_ZERO_SIZE, id, 0)
+            }
+        }
+    }
+
+    // Parent overflow (scroll descendants exempt: content is
+    // taller than the viewport by design).
+    atom parent = e.parent[id]
+    if parent >= 0 {
+        if in_scroll == 0 {
+            if e.kind[parent] != FUSION_OVERLAY {
+                atom px = fusion_abs_x(e, parent)
+                atom py = fusion_abs_y(e, parent)
+                shadow over = 0
+                if x < px { over = fusion_max(over, px - x) }
+                if y < py { over = fusion_max(over, py - y) }
+                if x + w > px + e.w[parent] {
+                    over = fusion_max(over,
+                        x + w - px - e.w[parent])
+                }
+                if y + h > py + e.h[parent] {
+                    over = fusion_max(over,
+                        y + h - py - e.h[parent])
+                }
+                if over > 0 {
+                    fusion_audit_add(a,
+                        FUSION_AUDIT_OVERFLOW_PARENT, id, over)
+                }
+            }
+        }
+    }
+
+    // Screen overflow / fully off-screen interactive. The root
+    // itself defines the screen, so it is exempt.
+    if id != e.root {
+        if in_scroll == 0 {
+            shadow over = 0
+            if x < 0 { over = fusion_max(over, 0 - x) }
+            if y < 0 { over = fusion_max(over, 0 - y) }
+            if x + w > e.fb_w {
+                over = fusion_max(over, x + w - e.fb_w)
+            }
+            if y + h > e.fb_h {
+                over = fusion_max(over, y + h - e.fb_h)
+            }
+            if over > 0 {
+                fusion_audit_add(a,
+                    FUSION_AUDIT_OVERFLOW_SCREEN, id, over)
+            }
+            if interactive == 1 {
+                if e.disabled[id] == 0 {
+                    shadow off = 0
+                    if x + w <= 0 { off = 1 }
+                    if y + h <= 0 { off = 1 }
+                    if x >= e.fb_w { off = 1 }
+                    if y >= e.fb_h { off = 1 }
+                    if off == 1 {
+                        fusion_audit_add(a,
+                            FUSION_AUDIT_OFFSCREEN_INTERACTIVE,
+                            id, 0)
+                    }
+                }
+            }
+        }
+    }
+
+    if interactive == 1 {
+        if e.disabled[id] == 0 {
+            // Touch target: painted size below the 48px minimum
+            // (hit area is expanded by input, but a small painted
+            // target is still a design defect worth reporting).
+            if w > 0 {
+                if h > 0 {
+                    shadow short = 0
+                    if w < FUSION_MIN_TOUCH_TARGET {
+                        short = fusion_max(short,
+                            FUSION_MIN_TOUCH_TARGET - w)
+                    }
+                    if h < FUSION_MIN_TOUCH_TARGET {
+                        short = fusion_max(short,
+                            FUSION_MIN_TOUCH_TARGET - h)
+                    }
+                    if short > 0 {
+                        fusion_audit_add(a,
+                            FUSION_AUDIT_TOUCH_TARGET, id, short)
+                    }
+                }
+            }
+            // Accessible name: visible text or an a11y label.
+            if e.text[id].len() == 0 {
+                if e.a11y_label[id].len() == 0 {
+                    if e.placeholder[id].len() == 0 {
+                        fusion_audit_add(a,
+                            FUSION_AUDIT_UNLABELLED, id, 0)
+                    }
+                }
+            }
+        }
+    }
+
+    // Text wider than its box (wrap mode excluded: wrapping is
+    // the fix, not a defect; ellipsis/clip still report so the
+    // truncation is a deliberate choice, detail = hidden px).
+    if e.text[id].len() > 0 {
+        atom kind = e.kind[id]
+        shadow textual = 0
+        if kind == FUSION_VISION { textual = 1 }
+        if kind == FUSION_TRIGGER { textual = 1 }
+        if kind == FUSION_CHIP { textual = 1 }
+        if kind == FUSION_TOGGLE { textual = 1 }
+        if kind == FUSION_CHECKBOX { textual = 1 }
+        if kind == FUSION_RADIO { textual = 1 }
+        if textual == 1 {
+            if e.text_overflow[id] != FUSION_TEXT_WRAP {
+                shadow avail = w - e.pad_x[id] * 2
+                if kind == FUSION_TOGGLE { avail = avail - 56 }
+                if kind == FUSION_CHECKBOX { avail = avail - 36 }
+                if kind == FUSION_RADIO { avail = avail - 36 }
+                atom measured = fusion_text_width_node(e, id,
+                    e.text[id])
+                if avail > 0 {
+                    if measured > avail {
+                        fusion_audit_add(a,
+                            FUSION_AUDIT_TEXT_OVERFLOW, id,
+                            measured - avail)
+                    }
+                }
+            }
+        }
+    }
+
+    // Overlapping interactive siblings: the later sibling wins
+    // hit-testing, so the covered control is partly dead.
+    shadow child = e.first_child[id]
+    while child != -1 {
+        if fusion_audit_interactive(e, child) == 1 {
+            shadow sib = e.next_sibling[child]
+            while sib != -1 {
+                if fusion_audit_interactive(e, sib) == 1 {
+                    atom ax = fusion_abs_x(e, child)
+                    atom ay = fusion_abs_y(e, child)
+                    atom bx = fusion_abs_x(e, sib)
+                    atom by = fusion_abs_y(e, sib)
+                    shadow ox = fusion_min(ax + e.w[child],
+                        bx + e.w[sib]) - fusion_max(ax, bx)
+                    shadow oy = fusion_min(ay + e.h[child],
+                        by + e.h[sib]) - fusion_max(ay, by)
+                    if ox > 0 {
+                        if oy > 0 {
+                            fusion_audit_add(a,
+                                FUSION_AUDIT_SIBLING_OVERLAP,
+                                sib, ox * oy)
+                        }
+                    }
+                }
+                sib = e.next_sibling[sib]
+            }
+        }
+        child = e.next_sibling[child]
+    }
+
+    shadow next = e.first_child[id]
+    while next != -1 {
+        fusion_audit_node(e, a, next)
+        next = e.next_sibling[next]
+    }
+}
+
+// Run the audit over the mounted scene. Call after
+// fusion_layout (fusion_test_frame does both). Returns the
+// findings; an empty audit is a clean layout.
+pulse fusion_audit(e: ref Fusion) -> FusionAudit {
+    shadow a = fusion_audit_new()
+    if e.root >= 0 {
+        if fusion_node_valid(e, e.root) == 1 {
+            fusion_audit_node(e, a, e.root)
+        }
+    }
+    shadow i = 0
+    while i < e.overlay_stack.len() {
+        atom oid = e.overlay_stack[i]
+        if fusion_node_valid(e, oid) == 1 {
+            fusion_audit_node(e, a, oid)
+        }
+        i += 1
+    }
+    return a
+}
+
+// Human/agent-readable report, one finding per line:
+// "overflow-parent node=12 kind=3 detail=24px text=...".
+pulse fusion_audit_report(e: ref Fusion,
+        a: ref FusionAudit) -> str {
+    if a.codes.len() == 0 { return "audit clean\n" }
+    shadow out = f"audit {a.codes.len()} finding(s)\n"
+    shadow i = 0
+    while i < a.codes.len() {
+        atom node = a.nodes[i]
+        shadow kind = -1
+        shadow text = ""
+        if fusion_node_valid(e, node) == 1 {
+            kind = e.kind[node]
+            text = e.text[node]
+        }
+        out += fusion_audit_code_name(a.codes[i])
+        out += f" node={node} kind={kind} detail={a.details[i]}"
+        if text.len() > 0 { out += " text=" + text }
+        out += "\n"
+        i += 1
+    }
+    return out
+}
