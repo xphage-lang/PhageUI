@@ -1,0 +1,74 @@
+extern "C" {
+    pulse xprt_arg_count() -> int
+    pulse xprt_arg_get(i: int) -> str
+}
+// kit_demo.xp -- the kit controls on one screen, driven through
+// the headless harness (testing.xp): build, frame, audit, save a
+// screenshot. Deterministic: fixed clock, no window, no GPU.
+//
+//   $XPHAGE build examples/kit_demo.xp src/aeoncorex/fusion/fusion.xp src/aeoncorex/fusion/font/font.xp src/aeoncorex/fusion/core/core.xp src/aeoncorex/fusion/widgets/widgets.xp src/aeoncorex/fusion/text/text.xp src/aeoncorex/fusion/layout/layout.xp src/aeoncorex/fusion/input/input.xp src/aeoncorex/fusion/animation/animation.xp src/aeoncorex/fusion/render/render.xp src/aeoncorex/fusion/resource/resource.xp src/aeoncorex/fusion/kit/kit.xp src/aeoncorex/fusion/audit/audit.xp src/aeoncorex/fusion/testing/testing.xp
+//   ./a.out <out-dir>
+
+pulse main() -> int {
+    shadow out_dir = "."
+    if xprt_arg_count() > 1 { out_dir = xprt_arg_get(1) }
+
+    shadow e = fusion_test_new(390, 700)
+    atom root = fusion_orbit(e)
+    weave_padding(e, root, 16, 16)
+    weave_gap(e, root, 14)
+    fusion_set_root(e, root)
+
+    atom title = fusion_vision(e, "Fusion Kit")
+    weave_typography(e, title, FUSION_FONT_HEADLINE,
+        FUSION_WEIGHT_SEMIBOLD)
+    e.fg[title] = e.th_text
+    fusion_add(e, root, title)
+
+    atom card = fusion_card(e, "Profile")
+    fusion_add(e, root, card)
+    atom card_text = fusion_vision(e,
+        "Composed controls, no new node kinds.")
+    e.fg[card_text] = e.th_muted
+    fusion_add(e, card, card_text)
+    atom seg = fusion_segmented(e, 100)
+    fusion_segmented_add(e, seg, "Day")
+    fusion_segmented_add(e, seg, "Week")
+    fusion_segmented_add(e, seg, "Month")
+    fusion_add(e, card, seg)
+
+    atom acc = fusion_accordion(e, "Details", 1, 110)
+    fusion_add(e, root, acc)
+    atom acc_text = fusion_vision(e,
+        "Accordion body, detach and re-attach.")
+    e.fg[acc_text] = e.th_muted
+    weave_fill_width(e, acc_text)
+    fusion_add(e, fusion_accordion_body(e, acc), acc_text)
+
+    atom sel = fusion_select(e, 120)
+    fusion_select_add(e, sel, "Red")
+    fusion_select_add(e, sel, "Green")
+    fusion_select_add(e, sel, "Blue")
+    fusion_select_choose(e, sel, 1)
+    fusion_add(e, root, sel)
+
+    atom step = fusion_stepper(e, 3, 0, 10, 1, 130)
+    fusion_add(e, root, step)
+
+    atom skel = fusion_skeleton_lines(e, 3, 260)
+    fusion_add(e, root, skel)
+    fusion_skeleton_lines_tick(e, skel, 450)
+
+    atom spin = fusion_spinner(e, 40)
+    fusion_add(e, root, spin)
+    fusion_spinner_tick(e, spin, 300)
+
+    fusion_test_frame(e)
+    shadow audit = fusion_audit(e)
+    beam fusion_audit_report(e, audit)
+    atom ppm = fusion_save_ppm(e, out_dir + "/kit_demo.ppm")
+    atom png = fusion_save_png(e, out_dir + "/kit_demo.png")
+    beam f"screenshot ppm={ppm} png={png} -> {out_dir}/kit_demo.png"
+    if ppm == 0 { return 1 }
+    return 0
+}
