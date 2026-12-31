@@ -191,3 +191,32 @@ jobs:
           assert tw > 40 and th > 20, "shaped cluster bitmap size"
           print("WINDOWS PIXELS OK")
           '@
+  linux-shell:
+    # Linux desktop shells (X11 + Wayland): installs the
+    # X11/Vulkan/text/Wayland dev stack + Mesa lavapipe and
+    # runs the full desktop proof with --require, so a
+    # missing header/ICD/compositor piece fails loudly
+    # instead of DESKTOP-SKIP. lavapipe is CPU Vulkan --
+    # presentation plumbing proof, not real-GPU proof.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: xphage-lang/setup-xphage@v1
+      - name: Install desktop dev stack + lavapipe + Xvfb
+        run: |
+          set -eu
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libx11-dev libvulkan-dev mesa-vulkan-drivers \
+            libharfbuzz-dev libfreetype-dev libfontconfig-dev \
+            libwayland-dev wayland-protocols libxkbcommon-dev \
+            fonts-noto-core fonts-noto-color-emoji xvfb
+          ls /usr/share/vulkan/icd.d/
+      - name: Desktop proof (X11 + Wayland, required)
+        timeout-minutes: 15
+        run: |
+          set -eu
+          xphage --version
+          XPHAGE="$(command -v xphage)" \
+            sh tests/desktop/run_desktop.sh --require
