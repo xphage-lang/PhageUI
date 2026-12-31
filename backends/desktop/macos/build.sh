@@ -51,6 +51,7 @@ for cand in \
     "${XPHAGE_REPO:-$HOME/workspace/xphage_analysis/X-Phage}/xprt/xprt.c" \
     "${XPHAGE_HOME:-/nonexistent}/xprt/xprt.c" \
     "$HOME"/.xphage/toolchains/*/xprt/xprt.c \
+    "$HOME"/.xphage/toolchains/*/src/xprt/xprt.c \
     "$(dirname -- "$(command -v "$BIN")")/../xprt/xprt.c"; do
     if [ -e "$cand" ]; then XPRT_C=$cand; break; fi
 done
@@ -58,6 +59,7 @@ if [ -z "$XPRT_C" ]; then
     for cand in \
         "${XPHAGE_HOME:-/nonexistent}/xprt/libxprt.a" \
         "$HOME"/.xphage/toolchains/*/xprt/libxprt.a \
+        "$HOME"/.xphage/toolchains/*/src/xprt/libxprt.a \
         "$(dirname -- "$(command -v "$BIN")")/../xprt/libxprt.a"; do
         if [ -e "$cand" ]; then XPRT_A=$cand; break; fi
     done
@@ -123,11 +125,16 @@ fi
 
 # Objective-C++ with ARC; frameworks only at link time
 # (Vulkan/MoltenVK is dlopen()ed by the shared core).
+# Compile then link separately: -x objective-c++ would
+# otherwise apply to libxprt.a and parse the archive as
+# source.
 clang++ -O2 -std=c++17 -Wall -Wextra \
     -x objective-c++ -fobjc-arc \
     -mmacosx-version-min=11.0 \
     -I"$VK_INC" -I"$ROOT" \
-    "$WORK/fusion_desktop.mm" "$XPRT_OBJ" \
+    -c "$WORK/fusion_desktop.mm" -o "$WORK/fusion_desktop.o"
+clang++ -mmacosx-version-min=11.0 \
+    "$WORK/fusion_desktop.o" "$XPRT_OBJ" \
     -o "$OUT" \
     -framework AppKit -framework Metal \
     -framework QuartzCore -framework CoreText -framework Foundation
