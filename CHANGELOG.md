@@ -7,6 +7,20 @@ and web apps.
 
 ## [Unreleased]
 
+### Fixed (Linux CI build, 2026-12-31)
+
+- Linux desktop build + desktop proof now discover the xprt
+  runtime in the setup-xphage installed toolchain tree
+  (`~/.xphage/toolchains/*/xprt`, `src/xprt` variant, next to
+  the compiler; `libxprt.a` accepted) -- the same discovery
+  as the macOS/Windows shells. CI has no sibling checkout and
+  setup-xphage does not export `XPHAGE_HOME`, so the
+  `linux-shell` job previously failed its `--require` gate
+  with "no xprt.c" (exit 2). Lavapipe ICD lookup also accepts
+  Ubuntu's `lvp_icd.x86_64.json` name, and a missing lavapipe
+  ICD now fails `--require` instead of silently skipping the
+  swapchain proof.
+
 ### Added (high-level animation, colour/design, gradients, 2026-12-31)
 
 - Animation: ease-in / ease-out-back / ease-out-bounce,
