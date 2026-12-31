@@ -231,7 +231,7 @@ void toplevel_set_parent(wl_client *, wl_resource *,
 void toplevel_set_title(wl_client *, wl_resource *,
                         const char *title) {
     printf("     title=%s\n", title);
-    g.got_title = title && strstr(title, "Fusion") != nullptr;
+    g.got_title = title && strstr(title, "PhageUI") != nullptr;
 }
 void toplevel_set_app_id(wl_client *, wl_resource *,
                          const char *app_id) {
@@ -395,7 +395,7 @@ void bind_output(wl_client *client, void *, uint32_t version,
                                           (int)version, id);
     wl_resource_set_implementation(res, &kOutputImpl, nullptr,
                                    nullptr);
-    wl_output_send_geometry(res, 0, 0, 270, 480, 0, "Fusion",
+    wl_output_send_geometry(res, 0, 0, 270, 480, 0, "PhageUI",
                             "Test Output", 0);
     wl_output_send_mode(res, WL_OUTPUT_MODE_CURRENT, 840, 1520,
                         60000);
