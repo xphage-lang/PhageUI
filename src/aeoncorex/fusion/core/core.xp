@@ -306,6 +306,17 @@ atom FUSION_PROP_ROTATE: int = 4
 atom FUSION_EASE_LINEAR: int = 0
 atom FUSION_EASE_OUT: int = 1
 atom FUSION_EASE_IN_OUT: int = 2
+atom FUSION_EASE_IN: int = 3
+// Overshoots past the target then settles (pop-in feel).
+atom FUSION_EASE_OUT_BACK: int = 4
+// Falls and bounces to rest (dropped-object feel).
+atom FUSION_EASE_OUT_BOUNCE: int = 5
+
+// Gradient direction (weave_gradient): 0 = none (solid bg).
+atom FUSION_GRAD_NONE: int = 0
+atom FUSION_GRAD_VERTICAL: int = 1
+atom FUSION_GRAD_HORIZONTAL: int = 2
+atom FUSION_GRAD_DIAGONAL: int = 3
 
 // Accessibility actions (fusion_a11y_action): the vocabulary a
 // platform bridge (Android AccessibilityNodeInfo actions, ARIA)
@@ -336,6 +347,9 @@ forge Fusion {
     pad_y: Vec<int>
     gap: Vec<int>
     bg: Vec<int>
+    grad_from: Vec<int>
+    grad_to: Vec<int>
+    grad_dir: Vec<int>
     fg: Vec<int>
     radius: Vec<int>
     fixed_w: Vec<int>
@@ -430,6 +444,11 @@ forge Fusion {
     anim_vel: Vec<float>
     anim_stiff: Vec<float>
     anim_damp: Vec<float>
+    // High-level strand control (fusion_strand_ex): anim_repeat is
+    // the number of extra cycles after the first (-1 = forever);
+    // anim_yoyo=1 plays odd cycles backwards.
+    anim_repeat: Vec<int>
+    anim_yoyo: Vec<int>
     // Display list (GPU backend): one command per rect/gradient,
     // clip captured at emit time. dl_on=1 makes paint emit here
     // instead of writing the framebuffer (fusion_render_dl).
@@ -829,6 +848,7 @@ pulse fusion_new(fb_w: int, fb_h: int) -> Fusion {
         anim_kind: spawn Vec<int> { }, anim_value: spawn Vec<float> { },
         anim_vel: spawn Vec<float> { }, anim_stiff: spawn Vec<float> { },
         anim_damp: spawn Vec<float> { },
+        anim_repeat: spawn Vec<int> { }, anim_yoyo: spawn Vec<int> { },
         dl_on: 0, dl_kind: spawn Vec<int> { }, dl_x: spawn Vec<int> { },
         dl_y: spawn Vec<int> { }, dl_w: spawn Vec<int> { },
         dl_h: spawn Vec<int> { }, dl_radius: spawn Vec<int> { },
@@ -993,6 +1013,125 @@ pulse fusion_color(hex: str) -> int {
     atom g = fusion_hex_digit(cast(hex.byte_at(3), int)) * 16 + fusion_hex_digit(cast(hex.byte_at(4), int))
     atom b = fusion_hex_digit(cast(hex.byte_at(5), int)) * 16 + fusion_hex_digit(cast(hex.byte_at(6), int))
     return fusion_rgb(r, g, b)
+}
+
+// ---- Extended colour/design support ----
+// Packed colour is RRGGBBAA in one int (fusion_rgb form).
+
+pulse fusion_rgba(r: int, g: int, b: int, a: int) -> int {
+    return (fusion_clamp(r, 0, 255) << 24)
+        | (fusion_clamp(g, 0, 255) << 16)
+        | (fusion_clamp(b, 0, 255) << 8)
+        | fusion_clamp(a, 0, 255)
+}
+
+pulse fusion_color_r(c: int) -> int { return (c >> 24) & 255 }
+pulse fusion_color_g(c: int) -> int { return (c >> 16) & 255 }
+pulse fusion_color_b(c: int) -> int { return (c >> 8) & 255 }
+pulse fusion_color_a(c: int) -> int { return c & 255 }
+
+// "#RRGGBBAA" -> packed colour (alpha last, CSS form).
+pulse fusion_color_alpha(hex: str) -> int {
+    if hex.len() < 9 { return fusion_color(hex) }
+    atom base = fusion_color(hex)
+    atom a = fusion_hex_digit(cast(hex.byte_at(7), int)) * 16
+        + fusion_hex_digit(cast(hex.byte_at(8), int))
+    return fusion_rgba(fusion_color_r(base), fusion_color_g(base),
+        fusion_color_b(base), a)
+}
+
+pulse fusion_color_with_alpha(c: int, a: int) -> int {
+    return fusion_rgba(fusion_color_r(c), fusion_color_g(c),
+        fusion_color_b(c), a)
+}
+
+// Blend c1 -> c2 by t per-mille (0 = c1, 1000 = c2), per channel.
+pulse fusion_color_mix(c1: int, c2: int, t: int) -> int {
+    atom k = fusion_clamp(t, 0, 1000)
+    atom r = fusion_color_r(c1)
+        + (fusion_color_r(c2) - fusion_color_r(c1)) * k / 1000
+    atom g = fusion_color_g(c1)
+        + (fusion_color_g(c2) - fusion_color_g(c1)) * k / 1000
+    atom b = fusion_color_b(c1)
+        + (fusion_color_b(c2) - fusion_color_b(c1)) * k / 1000
+    atom a = fusion_color_a(c1)
+        + (fusion_color_a(c2) - fusion_color_a(c1)) * k / 1000
+    return fusion_rgba(r, g, b, a)
+}
+
+// Lighten/darken by per-mille toward white/black.
+pulse fusion_color_lighten(c: int, t: int) -> int {
+    return fusion_color_mix(c, fusion_rgb(255, 255, 255), t)
+}
+
+pulse fusion_color_darken(c: int, t: int) -> int {
+    return fusion_color_mix(c, fusion_rgb(0, 0, 0), t)
+}
+
+// HSL: hue degrees 0..359, saturation/lightness percent 0..100.
+pulse fusion_hsl(h: int, s_pct: int, l_pct: int) -> int {
+    shadow hue = h % 360
+    if hue < 0 { hue = hue + 360 }
+    atom sat = cast(fusion_clamp(s_pct, 0, 100), float) / 100.0
+    atom lig = cast(fusion_clamp(l_pct, 0, 100), float) / 100.0
+    shadow chroma = lig * 2.0 - 1.0
+    if chroma < 0.0 { chroma = 0.0 - chroma }
+    chroma = (1.0 - chroma) * sat
+    atom hp = cast(hue, float) / 60.0
+    shadow x = chroma * (1.0 - hp)
+    // x = chroma * (1 - |(hp mod 2) - 1|)
+    shadow hp2 = hp
+    while hp2 >= 2.0 { hp2 = hp2 - 2.0 }
+    shadow tri = hp2 - 1.0
+    if tri < 0.0 { tri = 0.0 - tri }
+    x = chroma * (1.0 - tri)
+    atom m = lig - chroma / 2.0
+    shadow r = 0.0
+    shadow g = 0.0
+    shadow b = 0.0
+    if hue < 60 { r = chroma; g = x }
+    elif hue < 120 { r = x; g = chroma }
+    elif hue < 180 { g = chroma; b = x }
+    elif hue < 240 { g = x; b = chroma }
+    elif hue < 300 { r = x; b = chroma }
+    else { r = chroma; b = x }
+    return fusion_rgb(
+        cast((r + m) * 255.0 + 0.5, int),
+        cast((g + m) * 255.0 + 0.5, int),
+        cast((b + m) * 255.0 + 0.5, int))
+}
+
+// Relative luminance x1000 (WCAG, x^2.5 gamma approximation,
+// same curve the testing contrast gate uses).
+pulse fusion_color_luminance_milli(c: int) -> int {
+    atom r = cast(fusion_color_r(c), float) / 255.0
+    atom g = cast(fusion_color_g(c), float) / 255.0
+    atom b = cast(fusion_color_b(c), float) / 255.0
+    atom lum = 0.2126 * r * r * sqrt(r)
+        + 0.7152 * g * g * sqrt(g)
+        + 0.0722 * b * b * sqrt(b)
+    return cast(lum * 1000.0, int)
+}
+
+// WCAG contrast ratio x1000 between two packed colours
+// (21000 = black on white; >= 4500 passes AA body text).
+pulse fusion_contrast_milli(c1: int, c2: int) -> int {
+    atom l1 = cast(fusion_color_luminance_milli(c1), float) / 1000.0
+    atom l2 = cast(fusion_color_luminance_milli(c2), float) / 1000.0
+    shadow hi = l1
+    shadow lo = l2
+    if l2 > l1 { hi = l2; lo = l1 }
+    return cast((hi + 0.05) / (lo + 0.05) * 1000.0, int)
+}
+
+// Readable text colour on a background: black or white,
+// whichever contrasts more (design-token helper).
+pulse fusion_color_on(bg: int) -> int {
+    atom on_black = fusion_contrast_milli(fusion_rgb(0, 0, 0), bg)
+    atom on_white = fusion_contrast_milli(
+        fusion_rgb(255, 255, 255), bg)
+    if on_black >= on_white { return fusion_rgb(0, 0, 0) }
+    return fusion_rgb(255, 255, 255)
 }
 
 // ============================================================ node arena
@@ -1187,6 +1326,9 @@ pulse fusion_node_reset(e: mut_ref Fusion, id: int, kind: int, text: str) {
     e.pad_y[id] = 0
     e.gap[id] = 0
     e.bg[id] = -1
+    e.grad_from[id] = -1
+    e.grad_to[id] = -1
+    e.grad_dir[id] = 0
     e.fg[id] = 0xFFFFFFFF
     e.radius[id] = 0
     e.fixed_w[id] = -1
@@ -1296,6 +1438,9 @@ pulse fusion_node(e: mut_ref Fusion, kind: int, text: str) -> int {
     e.pad_y.push(0)
     e.gap.push(0)
     e.bg.push(-1)
+    e.grad_from.push(-1)
+    e.grad_to.push(-1)
+    e.grad_dir.push(0)
     e.fg.push(0)
     e.radius.push(0)
     e.fixed_w.push(-1)
@@ -1718,6 +1863,9 @@ pulse fusion_copy_props(e: mut_ref Fusion, dst: int, src: int) {
     e.pad_y[dst] = e.pad_y[src]
     e.gap[dst] = e.gap[src]
     e.bg[dst] = e.bg[src]
+    e.grad_from[dst] = e.grad_from[src]
+    e.grad_to[dst] = e.grad_to[src]
+    e.grad_dir[dst] = e.grad_dir[src]
     e.fg[dst] = e.fg[src]
     e.radius[dst] = e.radius[src]
     e.fixed_w[dst] = e.fixed_w[src]
@@ -2037,6 +2185,59 @@ pulse fusion_theme_light(e: mut_ref Fusion) {
     e.th_error = fusion_color("#D32F2F")
     e.th_success = fusion_color("#008A3D")
     fusion_theme_apply(e)
+}
+
+// Named design presets: one call sets every token + applies.
+// "ocean" / "forest" / "sunset" (light) and "midnight" (dark).
+// Returns 0 for an unknown name, leaving the theme untouched.
+pulse fusion_theme_preset(e: mut_ref Fusion, name: str) -> int {
+    if name == "ocean" {
+        e.theme_mode = 1
+        e.th_bg = fusion_color("#EFF6FB")
+        e.th_surface = fusion_color("#FFFFFF")
+        e.th_primary = fusion_color("#0277BD")
+        e.th_on_primary = fusion_color("#FFFFFF")
+        e.th_text = fusion_color("#0B2239")
+        e.th_muted = fusion_color("#4A6B84")
+        e.th_border = fusion_color("#C9DFEF")
+        e.th_error = fusion_color("#C62828")
+        e.th_success = fusion_color("#00897B")
+    } elif name == "forest" {
+        e.theme_mode = 1
+        e.th_bg = fusion_color("#F1F7F0")
+        e.th_surface = fusion_color("#FFFFFF")
+        e.th_primary = fusion_color("#2E7D32")
+        e.th_on_primary = fusion_color("#FFFFFF")
+        e.th_text = fusion_color("#14261A")
+        e.th_muted = fusion_color("#55705F")
+        e.th_border = fusion_color("#CFE3D2")
+        e.th_error = fusion_color("#C62828")
+        e.th_success = fusion_color("#2E7D32")
+    } elif name == "sunset" {
+        e.theme_mode = 1
+        e.th_bg = fusion_color("#FFF6EF")
+        e.th_surface = fusion_color("#FFFFFF")
+        e.th_primary = fusion_color("#E65100")
+        e.th_on_primary = fusion_color("#FFFFFF")
+        e.th_text = fusion_color("#331A08")
+        e.th_muted = fusion_color("#85624A")
+        e.th_border = fusion_color("#F3DCC8")
+        e.th_error = fusion_color("#C62828")
+        e.th_success = fusion_color("#558B2F")
+    } elif name == "midnight" {
+        e.theme_mode = 0
+        e.th_bg = fusion_color("#070B16")
+        e.th_surface = fusion_color("#101A2E")
+        e.th_primary = fusion_color("#4FC3F7")
+        e.th_on_primary = fusion_color("#04263B")
+        e.th_text = fusion_color("#E8F2FC")
+        e.th_muted = fusion_color("#93AEC9")
+        e.th_border = fusion_color("#22344F")
+        e.th_error = fusion_color("#FF8A80")
+        e.th_success = fusion_color("#69F0AE")
+    } else { return 0 }
+    fusion_theme_apply(e)
+    return 1
 }
 
 // 0 = dark, 1 = light.
