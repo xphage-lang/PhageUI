@@ -32,11 +32,38 @@ else
     BIN=xphage
 fi
 XPHAGE_REPO="${XPHAGE_REPO:-$HOME/workspace/xphage_analysis/X-Phage}"
-# Installed-toolchain layout (setup-xphage CI): xprt.c ships in
-# $XPHAGE_HOME when there is no sibling checkout.
-if [ ! -e "$XPHAGE_REPO/xprt/xprt.c" ] && [ -n "${XPHAGE_HOME:-}" ] && \
-   [ -e "$XPHAGE_HOME/xprt/xprt.c" ]; then
-    XPHAGE_REPO="$XPHAGE_HOME"
+# xprt runtime: source (xprt.c) preferred so the archive arch
+# can never mismatch; installed libxprt.a accepted. Search the
+# sibling checkout, $XPHAGE_HOME, the setup-xphage installed
+# toolchain tree (~/.xphage/toolchains/*) and next to the
+# compiler -- the same discovery as the macOS/Windows shells.
+# (CI has no sibling checkout and setup-xphage does not export
+# XPHAGE_HOME, so the toolchain tree is the CI path.)
+XPRT_C=""
+XPRT_A=""
+BIN_DIR=$(dirname -- "$(command -v "$BIN" 2>/dev/null || echo "$BIN")")
+for cand in \
+    "$XPHAGE_REPO/xprt/xprt.c" \
+    "${XPHAGE_HOME:-/nonexistent}/xprt/xprt.c" \
+    "$HOME"/.xphage/toolchains/*/xprt/xprt.c \
+    "$HOME"/.xphage/toolchains/*/src/xprt/xprt.c \
+    "$BIN_DIR/../xprt/xprt.c"; do
+    if [ -e "$cand" ]; then XPRT_C=$cand; break; fi
+done
+if [ -z "$XPRT_C" ]; then
+    for cand in \
+        "${XPHAGE_HOME:-/nonexistent}/xprt/libxprt.a" \
+        "$HOME"/.xphage/toolchains/*/xprt/libxprt.a \
+        "$HOME"/.xphage/toolchains/*/src/xprt/libxprt.a \
+        "$BIN_DIR/../xprt/libxprt.a"; do
+        if [ -e "$cand" ]; then XPRT_A=$cand; break; fi
+    done
+fi
+if [ -z "$XPRT_C" ] && [ -z "$XPRT_A" ]; then
+    echo "desktop build: no xprt runtime found (looked for" >&2
+    echo "  xprt.c / libxprt.a under \$XPHAGE_REPO, \$XPHAGE_HOME," >&2
+    echo "  ~/.xphage/toolchains/*/xprt and next to the compiler)" >&2
+    exit 1
 fi
 NDK="${ANDROID_NDK:-$HOME/workspace/tools/android/sdk/ndk/27.2.12479018}"
 WORK=$(mktemp -d)
@@ -88,11 +115,16 @@ if [ ! -e /usr/include/vulkan/vulkan.h ]; then
     VK_INC="-I$WORK/vkinc"
 fi
 
-cc -O2 -c "$XPHAGE_REPO/xprt/xprt.c" -o "$WORK/xprt.o" 2>/dev/null
+if [ -n "$XPRT_C" ]; then
+    cc -O2 -w -c "$XPRT_C" -o "$WORK/xprt.o"
+    XPRT_OBJ="$WORK/xprt.o"
+else
+    XPRT_OBJ="$XPRT_A"
+fi
 # shellcheck disable=SC2086
 g++ -O2 -std=c++17 -Wall -Wextra $VK_INC $TEXT_CFLAGS \
     ${FUSION_EXTRA_CXXFLAGS:-} -I"$ROOT" \
-    "$WORK/fusion_desktop.cpp" "$WORK/xprt.o" \
+    "$WORK/fusion_desktop.cpp" "$XPRT_OBJ" \
     -o "$OUT" -lX11 $TEXT_LIBS ${FUSION_EXTRA_LIBS:-} \
     -ldl -lm -lpthread
 echo "built $OUT"
