@@ -9,7 +9,9 @@
 // Depends on: src/aeoncorex/fusion/core/core.xp only (state, FUSION_PROP_*/FUSION_EASE_*
 // constants, fusion_clamp/fusion_max).
 // Public API: fusion_strand, fusion_spring, fusion_tick,
-// fusion_anim_stop. Internal: fusion_ease.
+// fusion_anim_stop, fusion_strand_ex (delay/repeat/yoyo),
+// fusion_keyframes, presets (fade/slide/pop/drop/heartbeat/
+// stagger). Internal: fusion_ease.
 // Module map + canonical build list: src/MODULES.md.
 
 // ============================================================ animation
@@ -33,6 +35,8 @@ pulse fusion_strand(e: mut_ref Fusion, node: int, prop: int, from: float, to: fl
     e.anim_vel.push(0.0)
     e.anim_stiff.push(0.0)
     e.anim_damp.push(0.0)
+    e.anim_repeat.push(0)
+    e.anim_yoyo.push(0)
 }
 
 // Spring animation: damped harmonic oscillator toward `to`,
@@ -56,6 +60,8 @@ pulse fusion_spring(e: mut_ref Fusion, node: int, prop: int, from: float, to: fl
     e.anim_vel.push(0.0)
     e.anim_stiff.push(stiffness)
     e.anim_damp.push(damping)
+    e.anim_repeat.push(0)
+    e.anim_yoyo.push(0)
 }
 
 pulse fusion_apply_anim(e: mut_ref Fusion, i: int, value: float) {
@@ -110,6 +116,30 @@ pulse fusion_ease(easing: int, t: float) -> float {
         if t < 0.5 { return 4.0 * t * t * t }
         atom u = 0.0 - 2.0 * t + 2.0
         return 1.0 - u * u * u / 2.0
+    }
+    if easing == FUSION_EASE_IN {
+        return t * t * t
+    }
+    if easing == FUSION_EASE_OUT_BACK {
+        atom c1 = 1.70158
+        atom c3 = c1 + 1.0
+        atom u = t - 1.0
+        return 1.0 + c3 * u * u * u + c1 * u * u
+    }
+    if easing == FUSION_EASE_OUT_BOUNCE {
+        atom n1 = 7.5625
+        atom d1 = 2.75
+        if t < 1.0 / d1 { return n1 * t * t }
+        if t < 2.0 / d1 {
+            atom u = t - 1.5 / d1
+            return n1 * u * u + 0.75
+        }
+        if t < 2.5 / d1 {
+            atom u = t - 2.25 / d1
+            return n1 * u * u + 0.9375
+        }
+        atom u = t - 2.625 / d1
+        return n1 * u * u + 0.984375
     }
     return t
 }
@@ -178,16 +208,146 @@ pulse fusion_tick(e: mut_ref Fusion, now_ms: int) -> int {
             fusion_apply_anim(e, i, e.anim_value[i])
             i += 1
         } else {
-        shadow t = cast(now_ms - e.anim_start[i], float) / cast(e.anim_dur[i], float)
-        if t < 0.0 { t = 0.0 }
-        if t > 1.0 { t = 1.0 }
-        if t < 1.0 { active = active + 1 }
-        atom eased = fusion_ease(e.anim_easing[i], t)
-        atom value = e.anim_from[i] + (e.anim_to[i] - e.anim_from[i]) * eased
-        fusion_apply_anim(e, i, value)
+        shadow elapsed = now_ms - e.anim_start[i]
+        if elapsed < 0 {
+            // Delayed strand: counts as active, applies nothing
+            // until its start (so chained keyframes/staggers do
+            // not stomp the pose of the segment before them).
+            active = active + 1
+        } else {
+        shadow cycles = e.anim_repeat[i] + 1
+        if e.anim_repeat[i] >= 0 {
+            if elapsed >= e.anim_dur[i] * cycles {
+                // Finished: rest pose is `to`, or `from` when a
+                // yoyo ends on a backwards (odd) cycle.
+                shadow rest = e.anim_to[i]
+                if e.anim_yoyo[i] == 1 {
+                    if e.anim_repeat[i] % 2 == 1 {
+                        rest = e.anim_from[i]
+                    }
+                }
+                fusion_apply_anim(e, i, rest)
+                elapsed = 0 - 1
+            }
+        }
+        if elapsed >= 0 {
+            active = active + 1
+            shadow cycle = elapsed / e.anim_dur[i]
+            shadow phase_ms = elapsed - cycle * e.anim_dur[i]
+            shadow t = cast(phase_ms, float)
+                / cast(e.anim_dur[i], float)
+            if e.anim_yoyo[i] == 1 {
+                if cycle % 2 == 1 { t = 1.0 - t }
+            }
+            atom eased = fusion_ease(e.anim_easing[i], t)
+            atom value = e.anim_from[i]
+                + (e.anim_to[i] - e.anim_from[i]) * eased
+            fusion_apply_anim(e, i, value)
+        }
+        }
         i += 1
         }
         }
     }
     return active + scroll_active
+}
+
+// ============================================================
+// High-level animation: presets, delay/repeat/yoyo, keyframes,
+// stagger. Everything below is built from strands on the same
+// injected clock, so every frame stays deterministic in tests.
+
+// Strand with delay, repeat and yoyo. delay_ms shifts the start;
+// repeat is the number of extra cycles (-1 = forever); yoyo=1
+// plays odd cycles backwards (ping-pong).
+pulse fusion_strand_ex(e: mut_ref Fusion, node: int, prop: int,
+        from: float, to: float, dur_ms: int, easing: int,
+        delay_ms: int, repeat: int, yoyo: int) {
+    if fusion_node_valid(e, node) == 0 { return }
+    e.anim_node.push(node)
+    e.anim_prop.push(prop)
+    e.anim_from.push(from)
+    e.anim_to.push(to)
+    shadow start = e.now_ms + delay_ms
+    if delay_ms < 0 { start = e.now_ms }
+    e.anim_start.push(start)
+    e.anim_dur.push(fusion_max(dur_ms, 1))
+    e.anim_easing.push(easing)
+    e.anim_kind.push(0)
+    e.anim_value.push(from)
+    e.anim_vel.push(0.0)
+    e.anim_stiff.push(0.0)
+    e.anim_damp.push(0.0)
+    e.anim_repeat.push(repeat)
+    e.anim_yoyo.push(yoyo)
+}
+
+// Keyframe track: values[0] -> values[1] -> ... with seg_ms per
+// segment, chained by delay so segments never overlap.
+pulse fusion_keyframes(e: mut_ref Fusion, node: int, prop: int,
+        values: Vec<float>, seg_ms: int, easing: int) {
+    shadow i = 0
+    while i + 1 < values.len() {
+        fusion_strand_ex(e, node, prop, values[i], values[i + 1],
+            seg_ms, easing, i * seg_ms, 0, 0)
+        i += 1
+    }
+}
+
+// ---- Presets (the common entrances/exits in one call) ----
+
+pulse fusion_fade_in(e: mut_ref Fusion, node: int, dur_ms: int) {
+    fusion_strand(e, node, FUSION_PROP_ALPHA, 0.0, 1.0,
+        dur_ms, FUSION_EASE_OUT)
+}
+
+pulse fusion_fade_out(e: mut_ref Fusion, node: int, dur_ms: int) {
+    fusion_strand(e, node, FUSION_PROP_ALPHA, 1.0, 0.0,
+        dur_ms, FUSION_EASE_IN)
+}
+
+// Slide in from (dx, dy) pixels away while fading in.
+pulse fusion_slide_in(e: mut_ref Fusion, node: int,
+        dx: float, dy: float, dur_ms: int) {
+    fusion_strand(e, node, FUSION_PROP_OFFSET_X, dx, 0.0,
+        dur_ms, FUSION_EASE_OUT)
+    fusion_strand(e, node, FUSION_PROP_OFFSET_Y, dy, 0.0,
+        dur_ms, FUSION_EASE_OUT)
+    fusion_fade_in(e, node, dur_ms)
+}
+
+// Pop in: scale up from 80% with back-easing overshoot + fade.
+pulse fusion_pop_in(e: mut_ref Fusion, node: int, dur_ms: int) {
+    fusion_strand(e, node, FUSION_PROP_SCALE, 800.0, 1000.0,
+        dur_ms, FUSION_EASE_OUT_BACK)
+    fusion_fade_in(e, node, dur_ms)
+}
+
+// Drop in from above with a bounce landing.
+pulse fusion_drop_in(e: mut_ref Fusion, node: int,
+        dy: float, dur_ms: int) {
+    fusion_strand(e, node, FUSION_PROP_OFFSET_Y, dy, 0.0,
+        dur_ms, FUSION_EASE_OUT_BOUNCE)
+    fusion_fade_in(e, node, dur_ms)
+}
+
+// Gentle infinite heartbeat: scale 100% <-> 106% ping-pong.
+pulse fusion_heartbeat(e: mut_ref Fusion, node: int,
+        period_ms: int) {
+    fusion_strand_ex(e, node, FUSION_PROP_SCALE, 1000.0, 1060.0,
+        period_ms, FUSION_EASE_IN_OUT, 0, 0 - 1, 1)
+}
+
+// Staggered entrance: each node fades/slides in step_ms after
+// the previous one (list/card entrances).
+pulse fusion_stagger_in(e: mut_ref Fusion, nodes: Vec<int>,
+        dur_ms: int, step_ms: int) {
+    shadow i = 0
+    while i < nodes.len() {
+        fusion_strand_ex(e, nodes[i], FUSION_PROP_ALPHA,
+            0.0, 1.0, dur_ms, FUSION_EASE_OUT, i * step_ms, 0, 0)
+        fusion_strand_ex(e, nodes[i], FUSION_PROP_OFFSET_Y,
+            24.0, 0.0, dur_ms, FUSION_EASE_OUT, i * step_ms, 0, 0)
+        i += 1
+    }
 }
