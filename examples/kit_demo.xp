@@ -6,7 +6,7 @@ extern "C" {
 // the headless harness (testing.xp): build, frame, audit, save a
 // screenshot. Deterministic: fixed clock, no window, no GPU.
 //
-//   $XPHAGE build examples/kit_demo.xp src/aeoncorex/fusion/fusion.xp src/aeoncorex/fusion/font/font.xp src/aeoncorex/fusion/core/core.xp src/aeoncorex/fusion/widgets/widgets.xp src/aeoncorex/fusion/text/text.xp src/aeoncorex/fusion/layout/layout.xp src/aeoncorex/fusion/input/input.xp src/aeoncorex/fusion/animation/animation.xp src/aeoncorex/fusion/render/render.xp src/aeoncorex/fusion/resource/resource.xp src/aeoncorex/fusion/kit/kit.xp src/aeoncorex/fusion/audit/audit.xp src/aeoncorex/fusion/testing/testing.xp
+//   $XPHAGE build examples/kit_demo.xp src/aeoncorex/fusion/fusion.xp src/aeoncorex/fusion/font/font.xp src/aeoncorex/fusion/core/core.xp src/aeoncorex/fusion/widgets/widgets.xp src/aeoncorex/fusion/text/text.xp src/aeoncorex/fusion/layout/layout.xp src/aeoncorex/fusion/input/input.xp src/aeoncorex/fusion/animation/animation.xp src/aeoncorex/fusion/render/render.xp src/aeoncorex/fusion/resource/resource.xp src/aeoncorex/fusion/kit/kit.xp src/aeoncorex/fusion/semantics/semantics.xp src/aeoncorex/fusion/actions/actions.xp src/aeoncorex/fusion/editor/editor.xp src/aeoncorex/fusion/audit/audit.xp src/aeoncorex/fusion/testing/testing.xp
 //   ./a.out <out-dir>
 
 pulse main() -> int {
@@ -32,6 +32,7 @@ pulse main() -> int {
     e.fg[card_text] = e.th_muted
     fusion_add(e, card, card_text)
     atom seg = fusion_segmented(e, 100)
+    weave_a11y_label(e, seg, "Range")
     fusion_segmented_add(e, seg, "Day")
     fusion_segmented_add(e, seg, "Week")
     fusion_segmented_add(e, seg, "Month")
@@ -64,6 +65,13 @@ pulse main() -> int {
     fusion_spinner_tick(e, spin, 300)
 
     fusion_test_frame(e)
+    // Anchored tooltip next to the select (placement flips
+    // when the preferred side has no room), plus the derived
+    // semantics tree an agent/test reads.
+    fusion_tooltip_anchored(e, sel, "Pick a colour",
+        FUSION_TOOLTIP_BELOW)
+    fusion_test_frame(e)
+    beam fusion_test_semantics_dump(e)
     shadow audit = fusion_audit(e)
     beam fusion_audit_report(e, audit)
     atom ppm = fusion_save_ppm(e, out_dir + "/kit_demo.ppm")

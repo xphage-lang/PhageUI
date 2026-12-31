@@ -12,13 +12,17 @@
 // Android shell feeds, so a green headless test means the logic
 // works, not just that it compiles.
 // Depends on: core, widgets, layout, input, animation, render,
-// audit (fusion_test_audit_clean).
+// audit (fusion_test_audit_clean), semantics (role/label finds).
 // Public API: fusion_test_new, fusion_test_frame,
 // fusion_test_tick, fusion_test_find_key / find_text /
 // find_kind, fusion_test_tap / tap_key / tap_text / tap_at,
 // fusion_test_key / type_text, fusion_test_drain_events,
 // fusion_test_visible / expect_text / expect_bounds,
-// fusion_test_describe, fusion_test_audit_clean.
+// fusion_test_describe, fusion_test_audit_clean,
+// fusion_test_find_role / find_label / find_role_label /
+// count_role, fusion_test_tap_label / tap_role_label,
+// fusion_test_sem_expanded / sem_selected / sem_value /
+// sem_role, fusion_test_semantics_dump.
 // Honest limits: rendering is the software oracle (pixels are
 // exact, GPU presentation is not proven here); IME composition,
 // TalkBack and shell lifecycle stay phone-verified concerns.
@@ -236,4 +240,95 @@ pulse fusion_test_audit_clean(e: mut_ref Fusion,
     }
     if fusion_audit_count_code(a, code) == 0 { return 1 }
     return 0
+}
+
+// ---- testing by semantics (role / label / value) ----
+// The egui_kittest pattern in Fusion's style: query the derived
+// semantics tree the way a screen reader sees the scene, tap by
+// accessible label, assert expanded/selected/value state. A
+// test written this way survives layout and wording-of-paint
+// changes (disclosure markers, chevrons) that break text finds.
+
+pulse fusion_test_semantics(e: mut_ref Fusion) -> FusionSemantics {
+    fusion_layout(e)
+    return fusion_semantics(e)
+}
+
+pulse fusion_test_find_role(e: mut_ref Fusion,
+        role: str) -> int {
+    shadow s = fusion_test_semantics(e)
+    return fusion_sem_find_role(s, role)
+}
+
+pulse fusion_test_find_label(e: mut_ref Fusion,
+        label: str) -> int {
+    shadow s = fusion_test_semantics(e)
+    return fusion_sem_find_label(s, label)
+}
+
+pulse fusion_test_find_role_label(e: mut_ref Fusion,
+        role: str, label: str) -> int {
+    shadow s = fusion_test_semantics(e)
+    return fusion_sem_find_role_label(s, role, label)
+}
+
+pulse fusion_test_count_role(e: mut_ref Fusion,
+        role: str) -> int {
+    shadow s = fusion_test_semantics(e)
+    return fusion_sem_count_role(s, role)
+}
+
+// Tap the node a screen reader would name `label`.
+pulse fusion_test_tap_label(e: mut_ref Fusion,
+        label: str) -> int {
+    atom id = fusion_test_find_label(e, label)
+    if id < 0 { return -1 }
+    return fusion_test_tap(e, id)
+}
+
+pulse fusion_test_tap_role_label(e: mut_ref Fusion,
+        role: str, label: str) -> int {
+    atom id = fusion_test_find_role_label(e, role, label)
+    if id < 0 { return -1 }
+    return fusion_test_tap(e, id)
+}
+
+// State assertions over the semantics snapshot (-1 = the node
+// is absent or the state does not apply to it).
+pulse fusion_test_sem_expanded(e: mut_ref Fusion,
+        id: int) -> int {
+    shadow s = fusion_test_semantics(e)
+    atom i = fusion_sem_index_of_node(s, id)
+    if i < 0 { return -1 }
+    return s.expanded[i]
+}
+
+pulse fusion_test_sem_selected(e: mut_ref Fusion,
+        id: int) -> int {
+    shadow s = fusion_test_semantics(e)
+    atom i = fusion_sem_index_of_node(s, id)
+    if i < 0 { return -1 }
+    return s.selected[i]
+}
+
+pulse fusion_test_sem_value(e: mut_ref Fusion,
+        id: int) -> str {
+    shadow s = fusion_test_semantics(e)
+    atom i = fusion_sem_index_of_node(s, id)
+    if i < 0 { return "" }
+    return s.value[i]
+}
+
+pulse fusion_test_sem_role(e: mut_ref Fusion,
+        id: int) -> str {
+    shadow s = fusion_test_semantics(e)
+    atom i = fusion_sem_index_of_node(s, id)
+    if i < 0 { return "" }
+    return s.role[i]
+}
+
+// Indented semantics dump for failure messages / agent reads.
+pulse fusion_test_semantics_dump(e: mut_ref Fusion) -> str {
+    shadow s = fusion_test_semantics(e)
+    return fusion_semantics_dump(s)
 }

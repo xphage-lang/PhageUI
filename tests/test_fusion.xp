@@ -4557,6 +4557,312 @@ pulse main() -> int {
         fusion_audit_count_code(audit_overlap,
             FUSION_AUDIT_SIBLING_OVERLAP) >= 1)
 
+
+    // ---- semantics tree + testing by semantics + actions
+    // (semantics.xp / testing.xp / actions.xp) and anchored
+    // tooltip (kit.xp + layout placement).
+    shadow es = fusion_test_new(390, 700)
+    atom roots = fusion_orbit(es)
+    weave_padding(es, roots, 16, 16)
+    weave_gap(es, roots, 12)
+    fusion_set_root(es, roots)
+    atom cards = fusion_card(es, "Settings")
+    fusion_add(es, roots, cards)
+    atom segs = fusion_segmented(es, 800)
+    weave_a11y_label(es, segs, "Range")
+    fusion_segmented_add(es, segs, "Day")
+    fusion_segmented_add(es, segs, "Week")
+    fusion_segmented_add(es, segs, "Month")
+    fusion_add(es, cards, segs)
+    atom accs = fusion_accordion(es, "Details", 1, 810)
+    fusion_add(es, roots, accs)
+    atom accs_text = fusion_vision(es, "Body text")
+    fusion_add(es, fusion_accordion_body(es, accs), accs_text)
+    atom sels = fusion_select(es, 820)
+    weave_a11y_label(es, sels, "Colour")
+    fusion_select_add(es, sels, "Red")
+    fusion_select_add(es, sels, "Green")
+    fusion_select_choose(es, sels, 1)
+    fusion_add(es, roots, sels)
+    atom steps = fusion_stepper(es, 3, 0, 10, 1, 830)
+    fusion_add(es, roots, steps)
+    fusion_test_frame(es)
+    check("semantics card is group",
+        fusion_test_sem_role(es, cards) == "group")
+    check("semantics segmented is tablist",
+        fusion_test_sem_role(es, segs) == "tablist")
+    check_eq("semantics three tabs",
+        fusion_test_count_role(es, "tab"), 3)
+    check("semantics find tab by label",
+        fusion_test_find_role_label(es, "tab", "Week") >= 0)
+    check_eq("semantics tab selected state",
+        fusion_test_sem_selected(es,
+            fusion_test_find_role_label(es, "tab", "Day")), 1)
+    check_eq("semantics tab unselected state",
+        fusion_test_sem_selected(es,
+            fusion_test_find_role_label(es, "tab", "Week")), 0)
+    check("semantics combobox role",
+        fusion_test_sem_role(es, sels) == "combobox")
+    check("semantics combobox value is selected option",
+        fusion_test_sem_value(es, sels) == "Green")
+    check_eq("semantics combobox collapsed",
+        fusion_test_sem_expanded(es, sels), 0)
+    check("semantics spinbutton role",
+        fusion_test_sem_role(es, steps) == "spinbutton")
+    check("semantics spinbutton value",
+        fusion_test_sem_value(es, steps) == "3")
+    atom acc_header = fusion_test_find_role_label(es, "button",
+        "Details")
+    check("semantics accordion header found by label",
+        acc_header >= 0)
+    check_eq("semantics accordion expanded state",
+        fusion_test_sem_expanded(es, acc_header), 1)
+    check("semantics dump names roles",
+        contains_str(fusion_test_semantics_dump(es),
+            "tablist \"Range\""))
+    // Diff: collapse the accordion, exactly the header state
+    // and the removed body rows change.
+    shadow sem_before = fusion_semantics(es)
+    check_eq("semantics diff of unchanged scene is empty",
+        fusion_semantics_diff_count(sem_before,
+            fusion_semantics(es)), 0)
+    fusion_accordion_toggle(es, accs)
+    fusion_test_frame(es)
+    shadow sem_after = fusion_semantics(es)
+    check("semantics diff sees collapse",
+        fusion_semantics_diff_count(sem_before, sem_after) >= 1)
+    check("semantics diff names expanded change",
+        contains_str(fusion_semantics_diff(sem_before,
+            sem_after), "expanded=0"))
+    fusion_accordion_toggle(es, accs)
+    fusion_test_frame(es)
+    // Tap by accessible label (no disclosure marker needed).
+    check_eq("testing tap by label event",
+        fusion_test_tap_label(es, "Details"), 810)
+    check_eq("testing tap tab by role+label event",
+        fusion_test_tap_role_label(es, "tab", "Month"), 802)
+    fusion_segmented_apply(es, segs, 802)
+    check_eq("testing segmented applied via label tap",
+        fusion_segmented_selected(es, segs), 2)
+    check_eq("testing tap missing label no event",
+        fusion_test_tap_label(es, "Nope"), -1)
+    // Audit: explicit role without a label is flagged; the
+    // labelled scene above is not.
+    check_eq("audit labelled roles clean",
+        fusion_audit_count_code(fusion_audit(es),
+            FUSION_AUDIT_UNLABELLED_ROLE), 0)
+    shadow eu = fusion_test_new(300, 200)
+    atom rootu = fusion_orbit(eu)
+    fusion_set_root(eu, rootu)
+    atom segu = fusion_segmented(eu, 840)
+    fusion_segmented_add(eu, segu, "One")
+    fusion_add(eu, rootu, segu)
+    fusion_test_frame(eu)
+    check("audit catches unlabelled tablist role",
+        fusion_audit_count_code(fusion_audit(eu),
+            FUSION_AUDIT_UNLABELLED_ROLE) >= 1)
+    check("audit report names unlabelled-role",
+        contains_str(fusion_audit_report(eu, fusion_audit(eu)),
+            "unlabelled-role"))
+
+    // Actions + keybindings: global, scoped bubbling, kit
+    // defaults. Focus inside the segmented control steers it;
+    // the same key outside falls back to the global binding.
+    shadow acts = fusion_actions_new()
+    fusion_action_bind_key(acts, "app.refresh",
+        FUSION_KEY_RIGHT, 900)
+    fusion_kit_bind_segmented(acts, segs)
+    fusion_kit_bind_stepper(acts, steps)
+    fusion_kit_bind_select(es, acts, sels)
+    fusion_kit_bind_accordion(es, acts, accs)
+    es.focus = fusion_test_find_role_label(es, "tab", "Month")
+    check_eq("actions arrow in segmented wraps to first",
+        fusion_action_key(es, acts, FUSION_KEY_RIGHT), 800)
+    check_eq("actions queued event polls",
+        fusion_poll_event(es), 800)
+    fusion_segmented_apply(es, segs, 800)
+    check_eq("actions arrow left wraps to last",
+        fusion_action_key(es, acts, FUSION_KEY_LEFT), 802)
+    fusion_poll_event(es)
+    es.focus = sels
+    check_eq("actions global fallback outside scope",
+        fusion_action_key(es, acts, FUSION_KEY_RIGHT), 900)
+    fusion_poll_event(es)
+    check_eq("actions select down queues open",
+        fusion_action_key(es, acts, FUSION_KEY_DOWN), 820)
+    fusion_poll_event(es)
+    es.focus = acc_header
+    check_eq("actions accordion enter queues toggle",
+        fusion_action_key(es, acts, FUSION_KEY_ENTER), 810)
+    fusion_poll_event(es)
+    es.focus = steps
+    check_eq("actions stepper up queues plus",
+        fusion_action_key(es, acts, FUSION_KEY_UP), 831)
+    fusion_poll_event(es)
+    check_eq("actions dispatch by name",
+        fusion_action_dispatch(es, acts, "stepper.decrement"),
+        830)
+    fusion_poll_event(es)
+    check_eq("actions unbound key no event",
+        fusion_action_key(es, acts, FUSION_KEY_PAGE_DOWN), -1)
+    check_eq("actions unknown name no event",
+        fusion_action_dispatch(es, acts, "nope"), -1)
+    // Rebinding replaces instead of stacking.
+    atom act_count = fusion_action_count(acts)
+    fusion_action_bind_key(acts, "app.refresh",
+        FUSION_KEY_RIGHT, 901)
+    check_eq("actions rebind replaces row",
+        fusion_action_count(acts), act_count)
+    es.focus = sels
+    check_eq("actions rebound event queues",
+        fusion_action_key(es, acts, FUSION_KEY_RIGHT), 901)
+    fusion_poll_event(es)
+
+    // Anchored tooltip placement (pure geometry + overlay).
+    shadow placed: Vec<int> = spawn Vec<int> { }
+    fusion_tooltip_place(100, 300, 80, 48, 120, 40, 390, 700,
+        FUSION_TOOLTIP_ABOVE, 8, placed)
+    check_eq("tooltip above anchor y", placed[1], 252)
+    check_eq("tooltip above stays above", placed[2],
+        FUSION_TOOLTIP_ABOVE)
+    shadow placed2: Vec<int> = spawn Vec<int> { }
+    fusion_tooltip_place(100, 20, 80, 48, 120, 40, 390, 700,
+        FUSION_TOOLTIP_ABOVE, 8, placed2)
+    check_eq("tooltip flips below at top", placed2[2],
+        FUSION_TOOLTIP_BELOW)
+    check_eq("tooltip flipped y below anchor", placed2[1], 76)
+    shadow placed3: Vec<int> = spawn Vec<int> { }
+    fusion_tooltip_place(330, 300, 48, 48, 120, 40, 390, 700,
+        FUSION_TOOLTIP_RIGHT, 8, placed3)
+    check_eq("tooltip flips left at right edge", placed3[2],
+        FUSION_TOOLTIP_LEFT)
+    check("tooltip clamped on screen", placed3[0] >= 8)
+    atom tip = fusion_tooltip_anchored(es, sels, "Pick a colour",
+        FUSION_TOOLTIP_BELOW)
+    fusion_test_frame(es)
+    check_eq("tooltip overlay shown",
+        fusion_overlay_depth(es), 1)
+    check("tooltip semantics role",
+        fusion_test_sem_role(es, tip) == "tooltip")
+    check("tooltip placed below anchor",
+        es.y[tip] >= es.y[sels] + es.h[sels])
+    check("tooltip clamped horizontally",
+        es.x[tip] >= 8)
+    fusion_test_tick(es, es.now_ms + 3000)
+    check_eq("tooltip auto-expires",
+        fusion_overlay_depth(es), 0)
+
+    // ---- editor core (editor.xp): buffer, caret/selection,
+    // undo/redo, gutter + visible window. Headless, no paint.
+    shadow ed = fusion_ed_new()
+    fusion_ed_set_text(ed, "pulse main() {\n    beam 1\n}")
+    check_eq("editor line count", fusion_ed_line_count(ed), 3)
+    check("editor line text",
+        fusion_ed_line(ed, 1) == "    beam 1")
+    check("editor roundtrip text",
+        fusion_ed_text(ed)
+            == "pulse main() {\n    beam 1\n}")
+    check_eq("editor clean after load", fusion_ed_dirty(ed), 0)
+    fusion_ed_doc_end(ed, 0)
+    fusion_ed_insert(ed, "\n// done")
+    check_eq("editor insert newline splits",
+        fusion_ed_line_count(ed), 4)
+    check_eq("editor dirty after insert",
+        fusion_ed_dirty(ed), 1)
+    check_eq("editor caret after insert line",
+        fusion_ed_caret_line(ed), 3)
+    check("editor undo restores",
+        fusion_ed_undo(ed) == 1)
+    check_eq("editor undo line count",
+        fusion_ed_line_count(ed), 3)
+    check("editor redo reapplies", fusion_ed_redo(ed) == 1)
+    check_eq("editor redo line count",
+        fusion_ed_line_count(ed), 4)
+    fusion_ed_undo(ed)
+    fusion_ed_set_caret(ed, 1, 9, 0)
+    fusion_ed_move(ed, 0, -1, 0)
+    check_eq("editor vertical move keeps goal col",
+        fusion_ed_caret_col(ed), 9)
+    fusion_ed_move(ed, 0, 1, 0)
+    fusion_ed_home(ed, 0)
+    check_eq("editor smart home to first non-space",
+        fusion_ed_caret_col(ed), 4)
+    fusion_ed_home(ed, 0)
+    check_eq("editor home again to column 0",
+        fusion_ed_caret_col(ed), 0)
+    fusion_ed_end(ed, 0)
+    check_eq("editor end of line", fusion_ed_caret_col(ed), 10)
+    fusion_ed_set_caret(ed, 1, 4, 0)
+    fusion_ed_move_word(ed, 1, 0)
+    check_eq("editor word right", fusion_ed_caret_col(ed), 9)
+    fusion_ed_move_word(ed, -1, 0)
+    check_eq("editor word left", fusion_ed_caret_col(ed), 4)
+    // Selection across lines + replace + undo.
+    fusion_ed_set_caret(ed, 0, 6, 0)
+    fusion_ed_set_caret(ed, 1, 4, 1)
+    check("editor selection spans lines",
+        fusion_ed_has_selection(ed) == 1)
+    check("editor selection text",
+        fusion_ed_selection_text(ed)
+            == "main() {\n    ")
+    fusion_ed_insert(ed, "run() {\n")
+    check("editor replace selection",
+        contains_str(fusion_ed_text(ed), "pulse run() {"))
+    fusion_ed_undo(ed)
+    check("editor undo replace",
+        contains_str(fusion_ed_text(ed), "pulse main() {"))
+    fusion_ed_select_all(ed)
+    check("editor select all text",
+        fusion_ed_selection_text(ed) == fusion_ed_text(ed))
+    fusion_ed_backspace(ed)
+    check_eq("editor backspace clears selection lines",
+        fusion_ed_line_count(ed), 1)
+    check("editor buffer empty after clear",
+        fusion_ed_text(ed) == "")
+    check_eq("editor backspace at start is no-op",
+        fusion_ed_backspace(ed), 0)
+    fusion_ed_undo(ed)
+    check_eq("editor undo clear restores lines",
+        fusion_ed_line_count(ed), 3)
+    // Line join / split edges.
+    fusion_ed_set_caret(ed, 1, 0, 0)
+    fusion_ed_backspace(ed)
+    check_eq("editor backspace joins lines",
+        fusion_ed_line_count(ed), 2)
+    fusion_ed_undo(ed)
+    fusion_ed_set_caret(ed, 0, 14, 0)
+    fusion_ed_delete(ed)
+    check_eq("editor delete joins next line",
+        fusion_ed_line_count(ed), 2)
+    fusion_ed_undo(ed)
+    // Gutter + visible window + caret xy.
+    shadow big = fusion_ed_new()
+    shadow big_text = "line"
+    shadow bi = 0
+    while bi < 119 {
+        big_text += "\nline"
+        bi += 1
+    }
+    fusion_ed_set_text(big, big_text)
+    check_eq("editor big line count",
+        fusion_ed_line_count(big), 120)
+    check_eq("editor gutter width 3 digits",
+        fusion_ed_gutter_width(big, 8, 6), 36)
+    shadow visrange: Vec<int> = spawn Vec<int> { }
+    fusion_ed_visible_range(big, 200, 20, 100, 2, visrange)
+    check_eq("editor visible first with overscan", visrange[0], 8)
+    check_eq("editor visible last with overscan", visrange[1], 17)
+    shadow visrange2: Vec<int> = spawn Vec<int> { }
+    fusion_ed_visible_range(big, 100000, 20, 100, 2, visrange2)
+    check_eq("editor visible clamps to buffer", visrange2[1], 120)
+    fusion_ed_set_caret(big, 2, 3, 0)
+    shadow cxy: Vec<int> = spawn Vec<int> { }
+    fusion_ed_caret_xy(big, 8, 20, cxy)
+    check_eq("editor caret x", cxy[0], 24)
+    check_eq("editor caret y", cxy[1], 40)
+    fusion_ed_mark_clean(big)
+    check_eq("editor mark clean", fusion_ed_dirty(big), 0)
+
     beam f"{checks - failures}/{checks} checks passed"
     return failures
 }

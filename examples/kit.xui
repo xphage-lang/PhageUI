@@ -1,0 +1,45 @@
+// kit.xui -- kit controls in declarative .xui vocabulary,
+// lowered by tools/xui_compile.py to the kit builder API
+// (src/aeoncorex/fusion/kit/kit.xp).
+//
+//   python3 tools/xui_compile.py examples/kit.xui -o /tmp/kit.xp
+//   $XPHAGE build /tmp/kit.xp <canonical engine list, src/MODULES.md>
+//   ./a.out [output-dir]        # writes <output-dir>/kit.png
+//
+// emit names map to action ids with reserved spans: select
+// options are action+1+index, segmented chips base+index,
+// stepper minus/plus action/action+1, so ids never collide
+// with the next control.
+
+~link "fusion-ui"
+
+fusion Kit {
+    Orbit(weave().padding(16, 16).gap(14)) {
+        Vision("Fusion Kit").font_scale(2)
+        Card("Profile") {
+            Vision("Composed controls, declarative form.")
+            Segmented(label: "Range", selected: 1) {
+                emit "range_changed"
+                Segment("Day")
+                Segment("Week")
+                Segment("Month")
+            }
+        }
+        Accordion("Details", expanded: true) {
+            emit "details_toggled"
+            Vision("Accordion body, detach and re-attach.")
+        }
+        Select(label: "Colour", selected: 1) {
+            emit "colour_picked"
+            Option("Red")
+            Option("Green")
+            Option("Blue")
+        }
+        Stepper(value: 3, min: 0, max: 10, step: 1,
+                label: "Quantity") {
+            emit "quantity_changed"
+        }
+        Skeleton(lines: 3, width: 260)
+        Spinner(size: 40)
+    }
+}

@@ -28,7 +28,7 @@ export TMPDIR=$WORK
 set -- "$ROOT/src/aeoncorex/fusion/fusion.xp" "$ROOT/src/aeoncorex/fusion/font/font.xp" "$ROOT/src/aeoncorex/fusion/core/core.xp" \
     "$ROOT/src/aeoncorex/fusion/widgets/widgets.xp" "$ROOT/src/aeoncorex/fusion/text/text.xp" "$ROOT/src/aeoncorex/fusion/layout/layout.xp" \
     "$ROOT/src/aeoncorex/fusion/input/input.xp" "$ROOT/src/aeoncorex/fusion/animation/animation.xp" "$ROOT/src/aeoncorex/fusion/render/render.xp" "$ROOT/src/aeoncorex/fusion/resource/resource.xp" \
-    "$ROOT/src/aeoncorex/fusion/kit/kit.xp" "$ROOT/src/aeoncorex/fusion/audit/audit.xp" "$ROOT/src/aeoncorex/fusion/testing/testing.xp"
+    "$ROOT/src/aeoncorex/fusion/kit/kit.xp" "$ROOT/src/aeoncorex/fusion/semantics/semantics.xp" "$ROOT/src/aeoncorex/fusion/actions/actions.xp" "$ROOT/src/aeoncorex/fusion/editor/editor.xp" "$ROOT/src/aeoncorex/fusion/audit/audit.xp" "$ROOT/src/aeoncorex/fusion/testing/testing.xp"
 
 echo "== JNI text-bridge signature contract =="
 # Regression guard (phone report 2026-12-15): the shell looked
@@ -140,6 +140,12 @@ else
     cat "$WORK/pro.log"
     exit 1
 fi
+
+echo "== .xui kit vocabulary compile (kit.xui) =="
+python3 "$ROOT/tools/xui_compile.py" "$ROOT/examples/kit.xui" -o "$WORK/kit.xp"
+(cd "$WORK" && "$BIN" build "$WORK/kit.xp" "$@")
+"$WORK/a.out" "$WORK/out"
+test -s "$WORK/out/kit.png"
 
 echo "== counter demo + golden screenshot =="
 (cd "$WORK" && "$BIN" build "$ROOT/examples/counter.xp" "$@")

@@ -100,6 +100,7 @@ atom FUSION_OVERLAY_DIALOG: int = 0
 atom FUSION_OVERLAY_SHEET: int = 1
 atom FUSION_OVERLAY_MENU: int = 2
 atom FUSION_OVERLAY_TOAST: int = 3
+atom FUSION_OVERLAY_TOOLTIP: int = 4
 // Theme roles a node can bind to (weave_theme_role): a light/dark
 // switch recolours every bound node, unbound nodes keep their
 // explicit weave colours.
@@ -711,6 +712,14 @@ forge Fusion {
     scroll_vel: Vec<int>
     overscroll: Vec<int>
     a11y_live: Vec<int>
+    // Explicit semantics (semantics.xp): role override ("" =
+    // derive from kind), expanded / selected state
+    // (-1 = not applicable, 0/1 = state). Kit controls set
+    // these (combobox, tablist/tab, spinbutton, accordion);
+    // the derived semantics tree and the audit read them.
+    sem_role: Vec<str>
+    sem_expanded: Vec<int>
+    sem_selected: Vec<int>
     // Undo/redo snapshot stacks (P0-4 contract): owner + kind
     // (0 undo, 1 redo) + text/caret before the edit. Typing and
     // deleting coalesce within 800ms; undo_suppress stops the
@@ -921,6 +930,9 @@ pulse fusion_new(fb_w: int, fb_h: int) -> Fusion {
         font_reg_name: spawn Vec<str> { }, font_reg_asset: spawn Vec<str> { },
         scroll_vel: spawn Vec<int> { }, overscroll: spawn Vec<int> { },
         a11y_live: spawn Vec<int> { },
+        sem_role: spawn Vec<str> { },
+        sem_expanded: spawn Vec<int> { },
+        sem_selected: spawn Vec<int> { },
         ptr_id: spawn Vec<int> { }, ptr_x: spawn Vec<int> { },
         ptr_y: spawn Vec<int> { },
         gesture_state: 0, gesture_target: -1,
@@ -1236,6 +1248,9 @@ pulse fusion_node_reset(e: mut_ref Fusion, id: int, kind: int, text: str) {
     e.scroll_vel[id] = 0
     e.overscroll[id] = 0
     e.a11y_live[id] = 0
+    e.sem_role[id] = ""
+    e.sem_expanded[id] = -1
+    e.sem_selected[id] = -1
     e.kb_type[id] = 0
     e.error_i[id] = 0
     e.err_text[id] = ""
@@ -1342,6 +1357,9 @@ pulse fusion_node(e: mut_ref Fusion, kind: int, text: str) -> int {
     e.scroll_vel.push(0)
     e.overscroll.push(0)
     e.a11y_live.push(0)
+    e.sem_role.push("")
+    e.sem_expanded.push(-1)
+    e.sem_selected.push(-1)
     e.kb_type.push(0)
     e.error_i.push(0)
     e.err_text.push("")
@@ -1744,6 +1762,9 @@ pulse fusion_copy_props(e: mut_ref Fusion, dst: int, src: int) {
     e.editor_gutter[dst] = e.editor_gutter[src]
     e.font_id[dst] = e.font_id[src]
     e.a11y_live[dst] = e.a11y_live[src]
+    e.sem_role[dst] = e.sem_role[src]
+    e.sem_expanded[dst] = e.sem_expanded[src]
+    e.sem_selected[dst] = e.sem_selected[src]
     e.mount_action[dst] = e.mount_action[src]
     e.dispose_action[dst] = e.dispose_action[src]
     // Text updates except a text field's user value; value_i is

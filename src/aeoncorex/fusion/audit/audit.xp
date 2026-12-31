@@ -6,8 +6,9 @@
 // children overflowing their parent, nodes overflowing the
 // screen, overlapping interactive siblings, zero-size nodes,
 // undersized touch targets, text wider than its box, interactive
-// nodes placed fully off-screen, and interactive nodes with no
-// accessible name. Pure read over the arena -- the audit never
+// nodes placed fully off-screen, interactive nodes with no
+// accessible name, and explicit semantics roles with no label
+// (a combobox/tablist/spinbutton a screen reader cannot name). Pure read over the arena -- the audit never
 // mutates the engine, so it is safe to run every frame in debug
 // builds and as a CI gate in headless tests.
 // Depends on: core (arena), text (text measurement), input
@@ -32,6 +33,7 @@ atom FUSION_AUDIT_TOUCH_TARGET: int = 5
 atom FUSION_AUDIT_TEXT_OVERFLOW: int = 6
 atom FUSION_AUDIT_OFFSCREEN_INTERACTIVE: int = 7
 atom FUSION_AUDIT_UNLABELLED: int = 8
+atom FUSION_AUDIT_UNLABELLED_ROLE: int = 9
 
 // One finding per row: code, node id, detail (the measured
 // amount: overflow px, overlap area, target shortfall, ...).
@@ -93,6 +95,9 @@ pulse fusion_audit_code_name(code: int) -> str {
         return "offscreen-interactive"
     }
     if code == FUSION_AUDIT_UNLABELLED { return "unlabelled" }
+    if code == FUSION_AUDIT_UNLABELLED_ROLE {
+        return "unlabelled-role"
+    }
     return "unknown"
 }
 
@@ -240,6 +245,21 @@ pulse fusion_audit_node(e: ref Fusion, a: mut_ref FusionAudit,
                             FUSION_AUDIT_UNLABELLED, id, 0)
                     }
                 }
+            }
+        }
+    }
+
+    // Explicit semantics role without an accessible name:
+    // kit containers (tablist/spinbutton/group) are not in the
+    // interactive set above, so they need their own check.
+    // Decorative/status roles that carry their own label by
+    // construction (progressbar "Loading") pass; a bare
+    // weave_sem_role with no label anywhere fails here.
+    if e.sem_role[id].len() > 0 {
+        if e.disabled[id] == 0 {
+            if fusion_a11y_label_of(e, id).len() == 0 {
+                fusion_audit_add(a,
+                    FUSION_AUDIT_UNLABELLED_ROLE, id, 0)
             }
         }
     }

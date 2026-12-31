@@ -10,7 +10,7 @@ lowers the subset below to the Stage 1 builder API in src/aeoncorex/fusion/widge
 that renders one frame and writes a PNG screenshot:
 
     python3 tools/xui_compile.py examples/widgets.xui -o examples/widgets.xp
-    $XPHAGE build examples/widgets.xp src/aeoncorex/fusion/fusion.xp src/aeoncorex/fusion/font/font.xp src/aeoncorex/fusion/core/core.xp src/aeoncorex/fusion/widgets/widgets.xp src/aeoncorex/fusion/text/text.xp src/aeoncorex/fusion/layout/layout.xp src/aeoncorex/fusion/input/input.xp src/aeoncorex/fusion/animation/animation.xp src/aeoncorex/fusion/render/render.xp src/aeoncorex/fusion/resource/resource.xp src/aeoncorex/fusion/kit/kit.xp src/aeoncorex/fusion/audit/audit.xp src/aeoncorex/fusion/testing/testing.xp
+    $XPHAGE build examples/widgets.xp src/aeoncorex/fusion/fusion.xp src/aeoncorex/fusion/font/font.xp src/aeoncorex/fusion/core/core.xp src/aeoncorex/fusion/widgets/widgets.xp src/aeoncorex/fusion/text/text.xp src/aeoncorex/fusion/layout/layout.xp src/aeoncorex/fusion/input/input.xp src/aeoncorex/fusion/animation/animation.xp src/aeoncorex/fusion/render/render.xp src/aeoncorex/fusion/resource/resource.xp src/aeoncorex/fusion/kit/kit.xp src/aeoncorex/fusion/semantics/semantics.xp src/aeoncorex/fusion/actions/actions.xp src/aeoncorex/fusion/editor/editor.xp src/aeoncorex/fusion/audit/audit.xp src/aeoncorex/fusion/testing/testing.xp
     ./a.out [output-dir]        # writes <output-dir>/widgets.png
 
 Names from the vision book / README (canonical here):
@@ -22,6 +22,11 @@ Names from the vision book / README (canonical here):
     Slider(0, 100, 65) { absorb "name" }        (min, max, value)
     Image(seed: 7).width(120).height(80)        (see deviation note)
     Spacer(8)  Spacer(weight: 1)  Divider()
+    Card("Title") { ... }  Accordion("T", expanded: true) { emit "t" ... }
+    Select(selected: 1) { emit "p" Option("Red") ... }
+    Segmented(label: "Range") { emit "v" Segment("Day") ... }
+    Stepper(value: 3, min: 0, max: 10, step: 1) { emit "q" }
+    Skeleton(lines: 3, width: 260)  Spinner(size: 40)
     weave() chains, atom card = weave()... reusable styles,
     Signal(card) / Trigger("+", card) style references,
     flux name: type = literal, Vision(f"Hello {name}") -- bound:
@@ -98,15 +103,30 @@ from pathlib import Path
 # in the same commit; generated headers stamp this into every .xp.
 ENGINE_FILES = ("src/aeoncorex/fusion/fusion.xp src/aeoncorex/fusion/font/font.xp src/aeoncorex/fusion/core/core.xp src/aeoncorex/fusion/widgets/widgets.xp "
                 "src/aeoncorex/fusion/text/text.xp src/aeoncorex/fusion/layout/layout.xp src/aeoncorex/fusion/input/input.xp "
-                "src/aeoncorex/fusion/animation/animation.xp src/aeoncorex/fusion/render/render.xp src/aeoncorex/fusion/resource/resource.xp src/aeoncorex/fusion/kit/kit.xp src/aeoncorex/fusion/audit/audit.xp src/aeoncorex/fusion/testing/testing.xp")
+                "src/aeoncorex/fusion/animation/animation.xp src/aeoncorex/fusion/render/render.xp src/aeoncorex/fusion/resource/resource.xp src/aeoncorex/fusion/kit/kit.xp src/aeoncorex/fusion/semantics/semantics.xp src/aeoncorex/fusion/actions/actions.xp src/aeoncorex/fusion/editor/editor.xp src/aeoncorex/fusion/audit/audit.xp src/aeoncorex/fusion/testing/testing.xp")
 
 CONTAINERS = {"Orbit": "fusion_orbit", "OrbitH": "fusion_orbit_h",
               "Signal": "fusion_signal"}
 SPECIAL_CONTAINERS = {"Mesh", "Scaffold"}
 LEAVES = {"Vision", "Trigger", "Spacer", "Input", "TextField",
           "Toggle", "Slider", "Image", "Divider"}
+# Kit controls (kit.xp) lowered to the builder API:
+#   Card("Title") { ... }                 fusion_card
+#   Accordion("Details", expanded: true) { emit "t" ... }
+#   Select(selected: 1) { emit "p" Option("Red") ... }
+#   Segmented(label: "Range") { emit "v" Segment("Day") ... }
+#   Stepper(value: 3, min: 0, max: 10, step: 1) { emit "q" }
+#   Skeleton(lines: 3, width: 260) / Skeleton(width:, height:)
+#   Spinner(size: 40)
+# Kit action ids reserve a span (select options are
+# action+1+index, segmented chips base+index, stepper
+# action/action+1) so auto-assigned ids never collide.
+KIT = {"Card", "Accordion", "Select", "Segmented", "Stepper",
+       "Skeleton", "Spinner"}
 EVENT_BLOCK = {"Trigger": "emit", "Input": "absorb", "TextField": "absorb",
-               "Toggle": "absorb", "Slider": "absorb"}
+               "Toggle": "absorb", "Slider": "absorb",
+               "Accordion": "emit", "Select": "emit",
+               "Segmented": "emit", "Stepper": "emit"}
 UNSUPPORTED_NODES = {
     "Canvas": "free-form absolute layout is not in the engine yet",
     "Layer": "z-stack/overlay layout is not in the engine yet",
@@ -444,6 +464,12 @@ class Parser:
                 self.err("Scaffold needs at least one slot", tok)
             node.modifiers.extend(self.parse_modifiers())
             return node
+        if name in KIT:
+            return self.parse_kit_node(name, tok)
+        if name in ("Option", "Segment"):
+            self.err(f"{name} only appears inside "
+                     f"{'Select' if name == 'Option' else 'Segmented'}"
+                     f" {{ ... }}", tok)
         if name in LEAVES:
             self.expect_punct("(", f"after {name}")
             positional, named = self.parse_args(name)
@@ -458,8 +484,174 @@ class Parser:
                 node.modifiers.extend(self.parse_modifiers())
             return node
         known = ", ".join(sorted(CONTAINERS) + sorted(SPECIAL_CONTAINERS)
-                          + sorted(LEAVES))
+                          + sorted(LEAVES) + sorted(KIT))
         self.err(f"unknown component '{name}' (supported: {known})", tok)
+
+    def parse_kit_event(self, node, name, tok):
+        """Optional leading emit "name" inside a kit block."""
+        t = self.peek()
+        if t.kind == "ident" and t.value == "emit":
+            self.next()
+            ev = self.next()
+            if ev.kind != "string":
+                self.err(f'emit needs an event name string, found '
+                         f'{self.describe(ev)}', ev)
+            if node.args.get("action") is not None:
+                self.err(f"{name} has both action: and an emit "
+                         f"block; use one", tok)
+            node.event = ev.value
+            while self.accept_punct(";"):
+                pass
+
+    def parse_kit_node(self, name, tok):
+        node = Node(name, tok.line)
+        positional, named = [], {}
+        if self.accept_punct("("):
+            positional, named = self.parse_args(name)
+            self.take_weave(node, positional)
+        pos = _plain(positional)
+        a = node.args
+        if name == "Card":
+            _no_extra(name, named, {"title"}, tok)
+            if len(pos) > 1 or (pos and "title" in named):
+                self.err('Card takes one title: Card("Profile") '
+                         '{ ... }', tok)
+            a["title"] = (_as_str(name, "title", pos[0], self.flux)
+                          if pos else
+                          _as_str(name, "title", named["title"],
+                                  self.flux)
+                          if "title" in named else "")
+            self.expect_punct("{", "to open Card children")
+            node.children = self.parse_children(name, tok)
+        elif name == "Accordion":
+            _no_extra(name, named, {"title", "expanded", "action"},
+                      tok)
+            if len(pos) > 1 or (pos and "title" in named):
+                self.err('Accordion takes one title: '
+                         'Accordion("Details") { ... }', tok)
+            pair = pos[0] if pos else _need(name, named, "title",
+                                            tok)
+            a["title"] = _as_str(name, "title", pair, self.flux)
+            a["expanded"] = 1
+            if "expanded" in named:
+                val, vtok = named["expanded"]
+                if not isinstance(val, bool):
+                    self.err("Accordion argument 'expanded' must "
+                             "be true or false", vtok)
+                a["expanded"] = 1 if val else 0
+            a["action"] = _action(name, named)
+            a["action_span"] = 1
+            self.expect_punct("{", "to open Accordion body")
+            self.parse_kit_event(node, name, tok)
+            node.children = self.parse_children(name, tok)
+        elif name in ("Select", "Segmented"):
+            child_kind = "Option" if name == "Select" else "Segment"
+            _no_extra(name, named,
+                      {"selected", "action", "label"}, tok)
+            if pos:
+                self.err(f"{name} arguments are named: "
+                         f"{name}(selected: 0) {{ ... }}", tok)
+            a["selected"] = (_as_int(name, "selected",
+                                     named["selected"], 0)
+                             if "selected" in named else 0)
+            a["label"] = (_as_str(name, "label", named["label"],
+                                  self.flux)
+                          if "label" in named else "")
+            a["action"] = _action(name, named)
+            self.expect_punct("{", f"to open {name} options")
+            self.parse_kit_event(node, name, tok)
+            while True:
+                while self.accept_punct(";") or \
+                        self.accept_punct(","):
+                    pass
+                t = self.peek()
+                if t.kind == "punct" and t.value == "}":
+                    self.next()
+                    break
+                if t.kind == "eof":
+                    self.err(f"unterminated {name} {{ ... }} block",
+                             t)
+                if t.kind != "ident" or t.value != child_kind:
+                    self.err(f"{name} children are "
+                             f'{child_kind}("Label") entries', t)
+                self.next()
+                self.expect_punct("(", f"after {child_kind}")
+                cpos, cnamed = self.parse_args(child_kind)
+                cplain = _plain(cpos)
+                _no_extra(child_kind, cnamed, {"label"}, t)
+                if len(cplain) != 1:
+                    self.err(f'{child_kind} takes one label: '
+                             f'{child_kind}("Red")', t)
+                child = Node(child_kind, t.line)
+                child.args["label"] = _as_str(
+                    child_kind, "label", cplain[0], self.flux)
+                node.children.append(child)
+            if not node.children:
+                self.err(f"{name} needs at least one {child_kind}",
+                         tok)
+            if a["selected"] >= len(node.children):
+                self.err(f"{name} selected: {a['selected']} is "
+                         f"out of range for "
+                         f"{len(node.children)} options", tok)
+            a["action_span"] = (1 + len(node.children)
+                                if name == "Select"
+                                else len(node.children))
+        elif name == "Stepper":
+            _no_extra(name, named,
+                      {"value", "min", "max", "step", "action",
+                       "label"}, tok)
+            if pos:
+                self.err("Stepper arguments are named: "
+                         "Stepper(value: 3, min: 0, max: 10, "
+                         "step: 1)", tok)
+            for key, default in (("value", 0), ("min", 0),
+                                 ("max", 10), ("step", 1)):
+                a[key] = (_as_int(name, key, named[key])
+                          if key in named else default)
+            if a["max"] < a["min"]:
+                self.err(f"Stepper max ({a['max']}) must be >= "
+                         f"min ({a['min']})", tok)
+            if a["step"] < 1:
+                self.err("Stepper step must be >= 1", tok)
+            a["label"] = (_as_str(name, "label", named["label"],
+                                  self.flux)
+                          if "label" in named else "")
+            a["action"] = _action(name, named)
+            a["action_span"] = 2
+            if self.peek().kind == "punct" and \
+                    self.peek().value == "{":
+                self.next()
+                self.parse_kit_event(node, name, tok)
+                self.expect_punct("}", "to close Stepper block")
+        elif name == "Skeleton":
+            _no_extra(name, named, {"lines", "width", "height"},
+                      tok)
+            if pos:
+                self.err("Skeleton arguments are named: "
+                         "Skeleton(lines: 3, width: 260)", tok)
+            if "lines" in named:
+                a["lines"] = _as_int(name, "lines",
+                                     named["lines"], 1)
+                a["width"] = (_as_int(name, "width",
+                                      named["width"], 1)
+                              if "width" in named else 260)
+            else:
+                a["width"] = (_as_int(name, "width",
+                                      named["width"], 1)
+                              if "width" in named else 200)
+                a["height"] = (_as_int(name, "height",
+                                       named["height"], 1)
+                               if "height" in named else 14)
+        elif name == "Spinner":
+            _no_extra(name, named, {"size"}, tok)
+            if len(pos) > 1 or (pos and "size" in named):
+                self.err("Spinner takes Spinner(size: 40)", tok)
+            a["size"] = (_as_int(name, "size", pos[0], 1)
+                         if pos else
+                         _as_int(name, "size", named["size"], 1)
+                         if "size" in named else 40)
+        node.modifiers.extend(self.parse_modifiers())
+        return node
 
     def parse_event_block(self, node, name, tok):
         """Trigger { emit "x" } / Input|Toggle|Slider { absorb "x" {...} }"""
@@ -1034,22 +1226,27 @@ def assign_actions(screens, handler_events=()):
             walk(child[1] if isinstance(child, tuple) else child)
     for screen in screens:
         walk(screen.root)
-    used = {n.args["action"] for n in nodes
-            if n.args.get("action") is not None}
+    used = set()
+    for n in nodes:
+        if n.args.get("action") is not None:
+            span = n.args.get("action_span", 1)
+            used.update(range(n.args["action"],
+                              n.args["action"] + span))
     events, next_id = {}, 1
-    def fresh():
+    def fresh(span=1):
         nonlocal next_id
-        while next_id in used:
+        while any(next_id + i in used for i in range(span)):
             next_id += 1
-        used.add(next_id)
+        used.update(range(next_id, next_id + span))
         return next_id
     for node in nodes:
+        span = node.args.get("action_span", 1)
         if node.event is not None:
             if node.event not in events:
-                events[node.event] = fresh()
+                events[node.event] = fresh(span)
             node.args["action"] = events[node.event]
         elif "action" in node.args and node.args["action"] is None:
-            node.args["action"] = fresh()
+            node.args["action"] = fresh(span)
     for event in handler_events:
         if event not in events:
             events[event] = fresh()
@@ -1127,6 +1324,93 @@ class Codegen:
                                   f"  // Mesh cell")
             self.lines.append(f"{pad}fusion_add(e, {var}, {child_var})")
 
+    def emit_kit(self, node, depth, event_note):
+        pad = "    " * depth
+        a = node.args
+        if node.kind == "Card":
+            var = self.fresh(
+                depth, f"fusion_card(e, {xp_str(a['title'])})",
+                node)
+            self.apply_modifiers(var, node, depth)
+            self.emit_children(var, node.children, depth)
+            return var
+        if node.kind == "Accordion":
+            var = self.fresh(
+                depth,
+                f"fusion_accordion(e, {xp_str(a['title'])}, "
+                f"{a['expanded']}, {a['action']})",
+                node, event_note)
+            self.apply_modifiers(var, node, depth)
+            body = f"{var}_body"
+            self.lines.append(
+                f"{pad}atom {body} = "
+                f"fusion_accordion_body(e, {var})")
+            self.emit_children(body, node.children, depth)
+            return var
+        if node.kind == "Select":
+            var = self.fresh(
+                depth, f"fusion_select(e, {a['action']})",
+                node, event_note)
+            for child in node.children:
+                self.lines.append(
+                    f"{pad}fusion_select_add(e, {var}, "
+                    f"{xp_str(child.args['label'])})")
+            if a["selected"]:
+                self.lines.append(
+                    f"{pad}fusion_select_choose(e, {var}, "
+                    f"{a['selected']})")
+            if a["label"]:
+                self.lines.append(
+                    f"{pad}weave_a11y_label(e, {var}, "
+                    f"{xp_str(a['label'])})")
+            self.apply_modifiers(var, node, depth)
+            return var
+        if node.kind == "Segmented":
+            var = self.fresh(
+                depth, f"fusion_segmented(e, {a['action']})",
+                node, event_note)
+            for child in node.children:
+                self.lines.append(
+                    f"{pad}fusion_segmented_add(e, {var}, "
+                    f"{xp_str(child.args['label'])})")
+            if a["selected"]:
+                self.lines.append(
+                    f"{pad}fusion_segmented_choose(e, {var}, "
+                    f"{a['selected']})")
+            if a["label"]:
+                self.lines.append(
+                    f"{pad}weave_a11y_label(e, {var}, "
+                    f"{xp_str(a['label'])})")
+            self.apply_modifiers(var, node, depth)
+            return var
+        if node.kind == "Stepper":
+            var = self.fresh(
+                depth,
+                f"fusion_stepper(e, {a['value']}, {a['min']}, "
+                f"{a['max']}, {a['step']}, {a['action']})",
+                node, event_note)
+            if a["label"]:
+                self.lines.append(
+                    f"{pad}weave_a11y_label(e, {var}, "
+                    f"{xp_str(a['label'])})")
+            self.apply_modifiers(var, node, depth)
+            return var
+        if node.kind == "Skeleton":
+            if "lines" in a:
+                ctor = (f"fusion_skeleton_lines(e, {a['lines']}, "
+                        f"{a['width']})")
+            else:
+                ctor = (f"fusion_skeleton(e, {a['width']}, "
+                        f"{a['height']})")
+            var = self.fresh(depth, ctor, node)
+            self.apply_modifiers(var, node, depth)
+            return var
+        # Spinner
+        var = self.fresh(depth,
+                         f"fusion_spinner(e, {a['size']})", node)
+        self.apply_modifiers(var, node, depth)
+        return var
+
     def emit_node(self, node, depth):
         pad = "    " * depth
         a = node.args
@@ -1192,6 +1476,8 @@ class Codegen:
                     f"{pad}fusion_add(e, {var}, {child_var})"
                     f"  // Scaffold {slot}")
             return var
+        if node.kind in KIT:
+            return self.emit_kit(node, depth, event_note)
         if node.kind == "Divider":
             var = self.fresh(depth, "fusion_signal(e)", node)
             self.lines.append(f"{pad}weave_height(e, {var}, 1)")

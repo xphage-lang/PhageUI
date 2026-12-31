@@ -1,0 +1,756 @@
+// editor.xp -- Fusion UI multi-line editor core.
+//
+// Responsibility: the text-editing core a code editor (Capsid)
+// is built on, independent of paint: a line buffer, a 2D caret
+// with a selection anchor, insert / newline / backspace /
+// delete over selections, word-wise caret motion, undo/redo,
+// dirty tracking, and the geometry facts a view needs (gutter
+// width for line numbers, visible-line window for a viewport,
+// caret pixel position from a caller-supplied cell size). The
+// existing rich-editor paint path (text.xp spans, render.xp
+// virtualised lines) renders a text field; this module is the
+// buffer model a full editor component drives, headless-testable
+// with no window and no clock.
+// Depends on: core only (fusion_max / fusion_clamp helpers).
+// Public API: FusionEditor forge, fusion_ed_new /
+// set_text / text, fusion_ed_line_count / line,
+// fusion_ed_caret_line / caret_col, fusion_ed_move /
+// move_word / home / end / doc_start / doc_end,
+// fusion_ed_select_all, fusion_ed_selection_text,
+// fusion_ed_insert / insert_newline / backspace / delete,
+// fusion_ed_undo / redo, fusion_ed_dirty /
+// mark_clean, fusion_ed_gutter_width,
+// fusion_ed_visible_range, fusion_ed_caret_xy.
+// Honest limits: columns are byte offsets (UTF-8 safe at
+// boundaries the caller keeps; grapheme-cluster and bidi caret
+// motion belong to the shell-measured shaping layer, not this
+// buffer), undo snapshots are whole-buffer (correct and simple;
+// a piece-table/rope is the scaling step when buffers grow),
+// and IME composition stays with the platform shell feeding
+// committed text through fusion_ed_insert.
+// Module map + canonical build list: src/MODULES.md.
+
+// Buffer + caret/selection + undo stacks. Lines never contain
+// "\n"; there is always at least one (possibly empty) line, so
+// the caret position is always valid. anchor_line/col = -1
+// means no selection; otherwise the selection is anchor..caret.
+forge FusionEditor {
+    lines: Vec<str>
+    caret_line: int
+    caret_col: int
+    anchor_line: int
+    anchor_col: int
+    goal_col: int
+    dirty: int
+    undo_text: Vec<str>
+    undo_line: Vec<int>
+    undo_col: Vec<int>
+    redo_text: Vec<str>
+    redo_line: Vec<int>
+    redo_col: Vec<int>
+}
+
+pulse fusion_ed_new() -> FusionEditor {
+    shadow ed = spawn FusionEditor {
+        lines: spawn Vec<str> { },
+        caret_line: 0, caret_col: 0,
+        anchor_line: -1, anchor_col: -1,
+        goal_col: 0, dirty: 0,
+        undo_text: spawn Vec<str> { },
+        undo_line: spawn Vec<int> { },
+        undo_col: spawn Vec<int> { },
+        redo_text: spawn Vec<str> { },
+        redo_line: spawn Vec<int> { },
+        redo_col: spawn Vec<int> { },
+    }
+    ed.lines.push("")
+    return ed
+}
+
+// Split text on "\n" into the buffer (a trailing newline makes
+// a final empty line, like every editor). Caret to start,
+// selection cleared, undo history cleared: this is loading a
+// document, not an edit.
+pulse fusion_ed_set_text(ed: mut_ref FusionEditor,
+        text: str) {
+    shadow fresh: Vec<str> = spawn Vec<str> { }
+    shadow start = 0
+    shadow i = 0
+    while i < text.len() {
+        if cast(text.byte_at(i), int) == 10 {
+            fresh.push(fusion_ed_slice(text, start, i))
+            start = i + 1
+        }
+        i += 1
+    }
+    fresh.push(fusion_ed_slice(text, start, text.len()))
+    ed.lines = fresh
+    ed.caret_line = 0
+    ed.caret_col = 0
+    ed.goal_col = 0
+    ed.anchor_line = -1
+    ed.anchor_col = -1
+    ed.undo_text = spawn Vec<str> { }
+    ed.undo_line = spawn Vec<int> { }
+    ed.undo_col = spawn Vec<int> { }
+    ed.redo_text = spawn Vec<str> { }
+    ed.redo_line = spawn Vec<int> { }
+    ed.redo_col = spawn Vec<int> { }
+    ed.dirty = 0
+}
+
+// Byte slice [from, to) of a string, built byte by byte (the
+// engine's string model; fusion_byte_str is core's helper).
+pulse fusion_ed_slice(text: str, from: int,
+        to: int) -> str {
+    shadow out = ""
+    shadow i = fusion_max(from, 0)
+    atom stop = fusion_min(to, text.len())
+    while i < stop {
+        out += fusion_byte_str(cast(text.byte_at(i), int))
+        i += 1
+    }
+    return out
+}
+
+pulse fusion_ed_text(ed: ref FusionEditor) -> str {
+    shadow out = ""
+    shadow i = 0
+    while i < ed.lines.len() {
+        if i > 0 { out += "\n" }
+        out += ed.lines[i]
+        i += 1
+    }
+    return out
+}
+
+pulse fusion_ed_line_count(ed: ref FusionEditor) -> int {
+    return ed.lines.len()
+}
+
+pulse fusion_ed_line(ed: ref FusionEditor,
+        index: int) -> str {
+    if index < 0 { return "" }
+    if index >= ed.lines.len() { return "" }
+    return ed.lines[index]
+}
+
+pulse fusion_ed_caret_line(ed: ref FusionEditor) -> int {
+    return ed.caret_line
+}
+
+pulse fusion_ed_caret_col(ed: ref FusionEditor) -> int {
+    return ed.caret_col
+}
+
+pulse fusion_ed_dirty(ed: ref FusionEditor) -> int {
+    return ed.dirty
+}
+
+pulse fusion_ed_mark_clean(ed: mut_ref FusionEditor) {
+    ed.dirty = 0
+}
+
+// Clamp the caret into the buffer; every public entry point
+// leaves the caret valid.
+pulse fusion_ed_clamp_caret(ed: mut_ref FusionEditor) {
+    ed.caret_line = fusion_clamp(ed.caret_line, 0,
+        ed.lines.len() - 1)
+    ed.caret_col = fusion_clamp(ed.caret_col, 0,
+        ed.lines[ed.caret_line].len())
+}
+
+// Selection bounds in document order: out = [l0, c0, l1, c1],
+// or empty when there is no selection.
+pulse fusion_ed_selection(ed: ref FusionEditor,
+        out: mut_ref Vec<int>) -> int {
+    if ed.anchor_line < 0 { return 0 }
+    shadow l0 = ed.anchor_line
+    shadow c0 = ed.anchor_col
+    shadow l1 = ed.caret_line
+    shadow c1 = ed.caret_col
+    if l0 > l1 {
+        l0 = ed.caret_line
+        c0 = ed.caret_col
+        l1 = ed.anchor_line
+        c1 = ed.anchor_col
+    } else {
+        if l0 == l1 {
+            if c0 > c1 {
+                c0 = ed.caret_col
+                c1 = ed.anchor_col
+            }
+        }
+    }
+    if l0 == l1 {
+        if c0 == c1 { return 0 }
+    }
+    out.push(l0)
+    out.push(c0)
+    out.push(l1)
+    out.push(c1)
+    return 1
+}
+
+pulse fusion_ed_has_selection(ed: ref FusionEditor) -> int {
+    shadow sel: Vec<int> = spawn Vec<int> { }
+    return fusion_ed_selection(ed, sel)
+}
+
+pulse fusion_ed_selection_text(ed: ref FusionEditor) -> str {
+    shadow sel: Vec<int> = spawn Vec<int> { }
+    if fusion_ed_selection(ed, sel) == 0 { return "" }
+    if sel[0] == sel[2] {
+        return fusion_ed_slice(ed.lines[sel[0]], sel[1],
+            sel[3])
+    }
+    shadow out = fusion_ed_slice(ed.lines[sel[0]], sel[1],
+        ed.lines[sel[0]].len())
+    shadow i = sel[0] + 1
+    while i < sel[2] {
+        out += "\n" + ed.lines[i]
+        i += 1
+    }
+    out += "\n" + fusion_ed_slice(ed.lines[sel[2]], 0,
+        sel[3])
+    return out
+}
+
+// Record an undo snapshot before a mutation; any new edit
+// invalidates redo.
+pulse fusion_ed_snapshot(ed: mut_ref FusionEditor) {
+    ed.undo_text.push(fusion_ed_text(ed))
+    ed.undo_line.push(ed.caret_line)
+    ed.undo_col.push(ed.caret_col)
+    ed.redo_text = spawn Vec<str> { }
+    ed.redo_line = spawn Vec<int> { }
+    ed.redo_col = spawn Vec<int> { }
+}
+
+// Restore a snapshot text without touching the stacks.
+pulse fusion_ed_restore(ed: mut_ref FusionEditor,
+        text: str, line: int, col: int) {
+    shadow keep_undo_text = ed.undo_text
+    shadow keep_undo_line = ed.undo_line
+    shadow keep_undo_col = ed.undo_col
+    shadow keep_redo_text = ed.redo_text
+    shadow keep_redo_line = ed.redo_line
+    shadow keep_redo_col = ed.redo_col
+    fusion_ed_set_text(ed, text)
+    ed.undo_text = keep_undo_text
+    ed.undo_line = keep_undo_line
+    ed.undo_col = keep_undo_col
+    ed.redo_text = keep_redo_text
+    ed.redo_line = keep_redo_line
+    ed.redo_col = keep_redo_col
+    ed.caret_line = line
+    ed.caret_col = col
+    ed.goal_col = col
+    fusion_ed_clamp_caret(ed)
+    ed.dirty = 1
+}
+
+pulse fusion_ed_undo(ed: mut_ref FusionEditor) -> int {
+    atom n = ed.undo_text.len()
+    if n == 0 { return 0 }
+    ed.redo_text.push(fusion_ed_text(ed))
+    ed.redo_line.push(ed.caret_line)
+    ed.redo_col.push(ed.caret_col)
+    atom text = ed.undo_text[n - 1]
+    atom line = ed.undo_line[n - 1]
+    atom col = ed.undo_col[n - 1]
+    shadow texts: Vec<str> = spawn Vec<str> { }
+    shadow lines: Vec<int> = spawn Vec<int> { }
+    shadow cols: Vec<int> = spawn Vec<int> { }
+    shadow i = 0
+    while i < n - 1 {
+        texts.push(ed.undo_text[i])
+        lines.push(ed.undo_line[i])
+        cols.push(ed.undo_col[i])
+        i += 1
+    }
+    ed.undo_text = texts
+    ed.undo_line = lines
+    ed.undo_col = cols
+    fusion_ed_restore(ed, text, line, col)
+    return 1
+}
+
+pulse fusion_ed_redo(ed: mut_ref FusionEditor) -> int {
+    atom n = ed.redo_text.len()
+    if n == 0 { return 0 }
+    ed.undo_text.push(fusion_ed_text(ed))
+    ed.undo_line.push(ed.caret_line)
+    ed.undo_col.push(ed.caret_col)
+    atom text = ed.redo_text[n - 1]
+    atom line = ed.redo_line[n - 1]
+    atom col = ed.redo_col[n - 1]
+    shadow texts: Vec<str> = spawn Vec<str> { }
+    shadow lines: Vec<int> = spawn Vec<int> { }
+    shadow cols: Vec<int> = spawn Vec<int> { }
+    shadow i = 0
+    while i < n - 1 {
+        texts.push(ed.redo_text[i])
+        lines.push(ed.redo_line[i])
+        cols.push(ed.redo_col[i])
+        i += 1
+    }
+    ed.redo_text = texts
+    ed.redo_line = lines
+    ed.redo_col = cols
+    fusion_ed_restore(ed, text, line, col)
+    return 1
+}
+
+// Delete the selection (no snapshot: callers snapshot once per
+// user edit). Returns 1 when something was deleted. Caret
+// lands at the selection start.
+pulse fusion_ed_delete_selection(
+        ed: mut_ref FusionEditor) -> int {
+    shadow sel: Vec<int> = spawn Vec<int> { }
+    if fusion_ed_selection(ed, sel) == 0 {
+        ed.anchor_line = -1
+        ed.anchor_col = -1
+        return 0
+    }
+    atom head = fusion_ed_slice(ed.lines[sel[0]], 0, sel[1])
+    atom tail = fusion_ed_slice(ed.lines[sel[2]], sel[3],
+        ed.lines[sel[2]].len())
+    shadow fresh: Vec<str> = spawn Vec<str> { }
+    shadow i = 0
+    while i < sel[0] {
+        fresh.push(ed.lines[i])
+        i += 1
+    }
+    fresh.push(head + tail)
+    shadow j = sel[2] + 1
+    while j < ed.lines.len() {
+        fresh.push(ed.lines[j])
+        j += 1
+    }
+    ed.lines = fresh
+    ed.caret_line = sel[0]
+    ed.caret_col = sel[1]
+    ed.goal_col = sel[1]
+    ed.anchor_line = -1
+    ed.anchor_col = -1
+    return 1
+}
+
+// Insert text at the caret, replacing any selection. Embedded
+// newlines split lines. One undo step per call.
+pulse fusion_ed_insert(ed: mut_ref FusionEditor,
+        text: str) {
+    if text.len() == 0 {
+        if fusion_ed_has_selection(ed) == 0 { return }
+    }
+    fusion_ed_snapshot(ed)
+    fusion_ed_delete_selection(ed)
+    atom line = ed.lines[ed.caret_line]
+    atom head = fusion_ed_slice(line, 0, ed.caret_col)
+    atom tail = fusion_ed_slice(line, ed.caret_col,
+        line.len())
+    // Split the inserted text into segments on "\n".
+    shadow segs: Vec<str> = spawn Vec<str> { }
+    shadow start = 0
+    shadow i = 0
+    while i < text.len() {
+        if cast(text.byte_at(i), int) == 10 {
+            segs.push(fusion_ed_slice(text, start, i))
+            start = i + 1
+        }
+        i += 1
+    }
+    segs.push(fusion_ed_slice(text, start, text.len()))
+    shadow fresh: Vec<str> = spawn Vec<str> { }
+    shadow k = 0
+    while k < ed.caret_line {
+        fresh.push(ed.lines[k])
+        k += 1
+    }
+    if segs.len() == 1 {
+        fresh.push(head + segs[0] + tail)
+        ed.caret_col = ed.caret_col + segs[0].len()
+    } else {
+        fresh.push(head + segs[0])
+        shadow m = 1
+        while m < segs.len() - 1 {
+            fresh.push(segs[m])
+            m += 1
+        }
+        atom last = segs[segs.len() - 1]
+        fresh.push(last + tail)
+        ed.caret_line = ed.caret_line + segs.len() - 1
+        ed.caret_col = last.len()
+    }
+    shadow j = ed.caret_line - (segs.len() - 1) + 1
+    while j < ed.lines.len() {
+        fresh.push(ed.lines[j])
+        j += 1
+    }
+    ed.lines = fresh
+    ed.goal_col = ed.caret_col
+    ed.anchor_line = -1
+    ed.anchor_col = -1
+    ed.dirty = 1
+    fusion_ed_clamp_caret(ed)
+}
+
+pulse fusion_ed_insert_newline(ed: mut_ref FusionEditor) {
+    fusion_ed_insert(ed, "\n")
+}
+
+// Backspace: selection first, else the byte before the caret,
+// joining lines at column 0. Returns 1 when it deleted.
+pulse fusion_ed_backspace(ed: mut_ref FusionEditor) -> int {
+    if fusion_ed_has_selection(ed) == 1 {
+        fusion_ed_snapshot(ed)
+        fusion_ed_delete_selection(ed)
+        ed.dirty = 1
+        return 1
+    }
+    if ed.caret_line == 0 {
+        if ed.caret_col == 0 { return 0 }
+    }
+    fusion_ed_snapshot(ed)
+    if ed.caret_col > 0 {
+        atom line = ed.lines[ed.caret_line]
+        ed.lines[ed.caret_line] =
+            fusion_ed_slice(line, 0, ed.caret_col - 1)
+            + fusion_ed_slice(line, ed.caret_col,
+                line.len())
+        ed.caret_col = ed.caret_col - 1
+    } else {
+        atom prev_len = ed.lines[ed.caret_line - 1].len()
+        shadow fresh: Vec<str> = spawn Vec<str> { }
+        shadow i = 0
+        while i < ed.lines.len() {
+            if i == ed.caret_line - 1 {
+                fresh.push(ed.lines[i]
+                    + ed.lines[ed.caret_line])
+            } else {
+                if i != ed.caret_line {
+                    fresh.push(ed.lines[i])
+                }
+            }
+            i += 1
+        }
+        ed.lines = fresh
+        ed.caret_line = ed.caret_line - 1
+        ed.caret_col = prev_len
+    }
+    ed.goal_col = ed.caret_col
+    ed.dirty = 1
+    return 1
+}
+
+// Forward delete: selection first, else the byte after the
+// caret, joining the next line at end of line.
+pulse fusion_ed_delete(ed: mut_ref FusionEditor) -> int {
+    if fusion_ed_has_selection(ed) == 1 {
+        fusion_ed_snapshot(ed)
+        fusion_ed_delete_selection(ed)
+        ed.dirty = 1
+        return 1
+    }
+    atom line = ed.lines[ed.caret_line]
+    if ed.caret_col >= line.len() {
+        if ed.caret_line >= ed.lines.len() - 1 { return 0 }
+    }
+    fusion_ed_snapshot(ed)
+    if ed.caret_col < line.len() {
+        ed.lines[ed.caret_line] =
+            fusion_ed_slice(line, 0, ed.caret_col)
+            + fusion_ed_slice(line, ed.caret_col + 1,
+                line.len())
+    } else {
+        shadow fresh: Vec<str> = spawn Vec<str> { }
+        shadow i = 0
+        while i < ed.lines.len() {
+            if i == ed.caret_line {
+                fresh.push(ed.lines[i]
+                    + ed.lines[ed.caret_line + 1])
+            } else {
+                if i != ed.caret_line + 1 {
+                    fresh.push(ed.lines[i])
+                }
+            }
+            i += 1
+        }
+        ed.lines = fresh
+    }
+    ed.dirty = 1
+    return 1
+}
+
+// ---- caret motion ----
+// extend=1 keeps/sets the anchor so motion grows the
+// selection; extend=0 collapses it. Vertical motion keeps a
+// goal column across short lines, like every code editor.
+
+pulse fusion_ed_anchor_for_move(ed: mut_ref FusionEditor,
+        extend: int) {
+    if extend == 1 {
+        if ed.anchor_line < 0 {
+            ed.anchor_line = ed.caret_line
+            ed.anchor_col = ed.caret_col
+        }
+    } else {
+        ed.anchor_line = -1
+        ed.anchor_col = -1
+    }
+}
+
+// dx/dy in cells: horizontal motion wraps across lines,
+// vertical motion uses the goal column.
+pulse fusion_ed_move(ed: mut_ref FusionEditor, dx: int,
+        dy: int, extend: int) {
+    fusion_ed_anchor_for_move(ed, extend)
+    if dy != 0 {
+        ed.caret_line = fusion_clamp(ed.caret_line + dy, 0,
+            ed.lines.len() - 1)
+        ed.caret_col = fusion_min(ed.goal_col,
+            ed.lines[ed.caret_line].len())
+    }
+    shadow steps = dx
+    while steps > 0 {
+        if ed.caret_col < ed.lines[ed.caret_line].len() {
+            ed.caret_col += 1
+        } else {
+            if ed.caret_line < ed.lines.len() - 1 {
+                ed.caret_line += 1
+                ed.caret_col = 0
+            }
+        }
+        steps -= 1
+    }
+    while steps < 0 {
+        if ed.caret_col > 0 {
+            ed.caret_col -= 1
+        } else {
+            if ed.caret_line > 0 {
+                ed.caret_line -= 1
+                ed.caret_col = ed.lines[ed.caret_line].len()
+            }
+        }
+        steps += 1
+    }
+    if dx != 0 { ed.goal_col = ed.caret_col }
+    fusion_ed_clamp_caret(ed)
+}
+
+pulse fusion_ed_is_word_byte(c: int) -> int {
+    if c >= 48 {
+        if c <= 57 { return 1 }
+    }
+    if c >= 65 {
+        if c <= 90 { return 1 }
+    }
+    if c >= 97 {
+        if c <= 122 { return 1 }
+    }
+    if c == 95 { return 1 }
+    if c >= 128 { return 1 }
+    return 0
+}
+
+// Word motion within the line (crossing to the adjacent line
+// edge at the ends): dir -1 / +1.
+pulse fusion_ed_move_word(ed: mut_ref FusionEditor,
+        dir: int, extend: int) {
+    fusion_ed_anchor_for_move(ed, extend)
+    atom line = ed.lines[ed.caret_line]
+    if dir > 0 {
+        shadow col = ed.caret_col
+        shadow scanning = 1
+        while scanning == 1 {
+            if col >= line.len() {
+                scanning = 0
+            } else {
+                if fusion_ed_is_word_byte(cast(
+                        line.byte_at(col), int)) == 1 {
+                    col += 1
+                } else {
+                    scanning = 0
+                }
+            }
+        }
+        scanning = 1
+        while scanning == 1 {
+            if col >= line.len() {
+                scanning = 0
+            } else {
+                if fusion_ed_is_word_byte(cast(
+                        line.byte_at(col), int)) == 0 {
+                    col += 1
+                } else {
+                    scanning = 0
+                }
+            }
+        }
+        if col >= line.len() {
+            if ed.caret_col >= line.len() {
+                if ed.caret_line < ed.lines.len() - 1 {
+                    ed.caret_line += 1
+                    ed.caret_col = 0
+                }
+            } else {
+                ed.caret_col = line.len()
+            }
+        } else {
+            ed.caret_col = col
+        }
+    } else {
+        if ed.caret_col == 0 {
+            if ed.caret_line > 0 {
+                ed.caret_line -= 1
+                ed.caret_col = ed.lines[ed.caret_line].len()
+            }
+        } else {
+            shadow col = ed.caret_col
+            shadow scanning = 1
+            while scanning == 1 {
+                if col <= 0 {
+                    scanning = 0
+                } else {
+                    if fusion_ed_is_word_byte(cast(
+                            line.byte_at(col - 1), int)) == 0 {
+                        col -= 1
+                    } else {
+                        scanning = 0
+                    }
+                }
+            }
+            scanning = 1
+            while scanning == 1 {
+                if col <= 0 {
+                    scanning = 0
+                } else {
+                    if fusion_ed_is_word_byte(cast(
+                            line.byte_at(col - 1), int)) == 1 {
+                        col -= 1
+                    } else {
+                        scanning = 0
+                    }
+                }
+            }
+            ed.caret_col = col
+        }
+    }
+    ed.goal_col = ed.caret_col
+    fusion_ed_clamp_caret(ed)
+}
+
+pulse fusion_ed_home(ed: mut_ref FusionEditor,
+        extend: int) {
+    fusion_ed_anchor_for_move(ed, extend)
+    // Smart home: first non-space, then column 0.
+    atom line = ed.lines[ed.caret_line]
+    shadow first = 0
+    shadow scanning = 1
+    while scanning == 1 {
+        if first >= line.len() {
+            scanning = 0
+        } else {
+            atom c = cast(line.byte_at(first), int)
+            if c == 32 {
+                first += 1
+            } else {
+                if c == 9 {
+                    first += 1
+                } else {
+                    scanning = 0
+                }
+            }
+        }
+    }
+    if first >= line.len() { first = 0 }
+    if ed.caret_col == first {
+        ed.caret_col = 0
+    } else {
+        ed.caret_col = first
+    }
+    ed.goal_col = ed.caret_col
+}
+
+pulse fusion_ed_end(ed: mut_ref FusionEditor,
+        extend: int) {
+    fusion_ed_anchor_for_move(ed, extend)
+    ed.caret_col = ed.lines[ed.caret_line].len()
+    ed.goal_col = ed.caret_col
+}
+
+pulse fusion_ed_doc_start(ed: mut_ref FusionEditor,
+        extend: int) {
+    fusion_ed_anchor_for_move(ed, extend)
+    ed.caret_line = 0
+    ed.caret_col = 0
+    ed.goal_col = 0
+}
+
+pulse fusion_ed_doc_end(ed: mut_ref FusionEditor,
+        extend: int) {
+    fusion_ed_anchor_for_move(ed, extend)
+    ed.caret_line = ed.lines.len() - 1
+    ed.caret_col = ed.lines[ed.caret_line].len()
+    ed.goal_col = ed.caret_col
+}
+
+pulse fusion_ed_select_all(ed: mut_ref FusionEditor) {
+    ed.anchor_line = 0
+    ed.anchor_col = 0
+    ed.caret_line = ed.lines.len() - 1
+    ed.caret_col = ed.lines[ed.caret_line].len()
+    ed.goal_col = ed.caret_col
+}
+
+// Place the caret (tap / click mapping is the view's job;
+// this clamps and optionally extends the selection).
+pulse fusion_ed_set_caret(ed: mut_ref FusionEditor,
+        line: int, col: int, extend: int) {
+    fusion_ed_anchor_for_move(ed, extend)
+    ed.caret_line = line
+    ed.caret_col = col
+    fusion_ed_clamp_caret(ed)
+    ed.goal_col = ed.caret_col
+}
+
+// ---- view geometry facts ----
+
+// Gutter width px for line numbers: digits of the largest
+// line number times the digit cell, plus padding both sides.
+pulse fusion_ed_gutter_width(ed: ref FusionEditor,
+        digit_w: int, pad: int) -> int {
+    shadow n = ed.lines.len()
+    shadow digits = 1
+    while n >= 10 {
+        n = n / 10
+        digits += 1
+    }
+    return digits * fusion_max(digit_w, 1) + pad * 2
+}
+
+// Visible line window [first, last) for a viewport: scroll_y
+// px, line_h px per line, view_h px tall, overscan lines each
+// side. Out-of-range inputs clamp to the buffer.
+pulse fusion_ed_visible_range(ed: ref FusionEditor,
+        scroll_y: int, line_h: int, view_h: int,
+        overscan: int, out: mut_ref Vec<int>) {
+    atom lh = fusion_max(line_h, 1)
+    shadow first = fusion_max(scroll_y, 0) / lh - overscan
+    shadow last = (fusion_max(scroll_y, 0) + fusion_max(view_h, 0)
+        + lh - 1) / lh + overscan
+    first = fusion_clamp(first, 0, ed.lines.len())
+    last = fusion_clamp(last, first, ed.lines.len())
+    out.push(first)
+    out.push(last)
+}
+
+// Caret pixel position inside the text area (before scroll):
+// out = [x, y] from caller-supplied cell metrics, so the view
+// owns font measurement and this core stays metric-free.
+pulse fusion_ed_caret_xy(ed: ref FusionEditor,
+        cell_w: int, line_h: int, out: mut_ref Vec<int>) {
+    out.push(ed.caret_col * fusion_max(cell_w, 1))
+    out.push(ed.caret_line * fusion_max(line_h, 1))
+}

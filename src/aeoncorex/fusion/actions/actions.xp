@@ -1,0 +1,288 @@
+// actions.xp -- Fusion UI named actions + keybindings.
+//
+// Responsibility: keyboard-first named actions (the GPUI/Zed
+// pattern, in Fusion's own absorb-event style). An app registers
+// action names bound to the action ids it already absorbs, binds
+// keys to names, and optionally scopes a binding to a subtree:
+// dispatch walks from the focused node up its ancestors and the
+// innermost matching scope wins (bubbling), falling back to
+// global bindings. Dispatch never mutates widget state itself:
+// it queues the same action id a tap would queue, and the app
+// absorbs it exactly as before. Kit controls register their
+// default bindings (arrows move a segmented control / stepper,
+// Enter/Space activate, Down opens a select, Enter toggles an
+// accordion) through the same table, computing the queued event
+// from live control state at dispatch time.
+// Depends on: core (arena, focus), input (event queue via
+// fusion_activate / events), kit (segmented/stepper/select/
+// accordion state readers).
+// Public API: FusionActions forge, fusion_actions_new,
+// fusion_action_register, fusion_action_bind_key,
+// fusion_action_bind_scoped, fusion_action_dispatch,
+// fusion_action_key, fusion_action_count,
+// fusion_kit_bind_segmented / bind_stepper / bind_select /
+// bind_accordion.
+// Honest limits: chords are single key codes (FUSION_KEY_* or
+// printable ASCII, Ctrl chords already have their own codes);
+// multi-key sequences and modifier masks beyond the existing
+// Ctrl codes are not in the table yet. Call fusion_action_key
+// before fusion_key and stop when it returns 1, so a bound key
+// is not also typed into a focused text field.
+// Module map + canonical build list: src/MODULES.md.
+
+// Binding modes: what dispatch queues.
+atom FUSION_ACTION_QUEUE: int = 0
+atom FUSION_ACTION_SEG_NEXT: int = 1
+atom FUSION_ACTION_SEG_PREV: int = 2
+atom FUSION_ACTION_STEP_INC: int = 3
+atom FUSION_ACTION_STEP_DEC: int = 4
+atom FUSION_ACTION_ACTIVATE: int = 5
+
+// One row per binding. scope = -1 global, else the subtree
+// root the focused node must be inside. event is the queued
+// action id for QUEUE mode; node is the kit control for the
+// computed modes. name is the stable action name apps dispatch
+// by (menus, command palette, tests) independent of the key.
+forge FusionActions {
+    name: Vec<str>
+    key: Vec<int>
+    scope: Vec<int>
+    mode: Vec<int>
+    event: Vec<int>
+    node: Vec<int>
+}
+
+pulse fusion_actions_new() -> FusionActions {
+    shadow a = spawn FusionActions {
+        name: spawn Vec<str> { }, key: spawn Vec<int> { },
+        scope: spawn Vec<int> { }, mode: spawn Vec<int> { },
+        event: spawn Vec<int> { }, node: spawn Vec<int> { },
+    }
+    return a
+}
+
+pulse fusion_action_add(a: mut_ref FusionActions, name: str,
+        key: int, scope: int, mode: int, event: int,
+        node: int) -> int {
+    a.name.push(name)
+    a.key.push(key)
+    a.scope.push(scope)
+    a.mode.push(mode)
+    a.event.push(event)
+    a.node.push(node)
+    return a.name.len() - 1
+}
+
+pulse fusion_action_count(a: ref FusionActions) -> int {
+    return a.name.len()
+}
+
+// Register a named action queueing an app action id, no key
+// yet (dispatch by name: menus, palette, tests).
+pulse fusion_action_register(a: mut_ref FusionActions,
+        name: str, event: int) -> int {
+    return fusion_action_add(a, name, -1, -1,
+        FUSION_ACTION_QUEUE, event, -1)
+}
+
+// Bind a key to a named global action. Rebinding the same
+// (name, key) replaces the queued event instead of stacking a
+// duplicate row, so a settings screen can rebind safely.
+pulse fusion_action_bind_key(a: mut_ref FusionActions,
+        name: str, key: int, event: int) -> int {
+    shadow i = 0
+    while i < a.name.len() {
+        if a.name[i] == name {
+            if a.key[i] == key {
+                if a.scope[i] == -1 {
+                    a.mode[i] = FUSION_ACTION_QUEUE
+                    a.event[i] = event
+                    return i
+                }
+            }
+        }
+        i += 1
+    }
+    return fusion_action_add(a, name, key, -1,
+        FUSION_ACTION_QUEUE, event, -1)
+}
+
+// Bind a key inside a subtree scope only (e.g. arrows inside
+// one panel). Innermost scope wins at dispatch.
+pulse fusion_action_bind_scoped(a: mut_ref FusionActions,
+        name: str, key: int, scope: int, event: int) -> int {
+    return fusion_action_add(a, name, key, scope,
+        FUSION_ACTION_QUEUE, event, -1)
+}
+
+// Is node inside scope's subtree (scope itself counts)?
+pulse fusion_action_in_scope(e: ref Fusion, node: int,
+        scope: int) -> int {
+    shadow cur = node
+    while cur != -1 {
+        if cur == scope { return 1 }
+        cur = e.parent[cur]
+    }
+    return 0
+}
+
+// Scope depth of a binding for the current focus: distance
+// from the focused node up to the scope root (0 = the focused
+// node itself), big for global, -1 when out of scope. The
+// smallest distance is the innermost binding (bubbling).
+pulse fusion_action_scope_rank(e: ref Fusion, scope: int) -> int {
+    if scope == -1 { return 1000000 }
+    if e.focus < 0 { return -1 }
+    shadow cur = e.focus
+    shadow dist = 0
+    while cur != -1 {
+        if cur == scope { return dist }
+        cur = e.parent[cur]
+        dist += 1
+    }
+    return -1
+}
+
+// Queue whatever a binding row computes. Returns the queued
+// event id, or -1 when nothing queued (control at its limit,
+// no focus to activate, stale node).
+pulse fusion_action_fire(e: mut_ref Fusion,
+        a: ref FusionActions, row: int) -> int {
+    atom mode = a.mode[row]
+    atom node = a.node[row]
+    if mode == FUSION_ACTION_QUEUE {
+        if a.event[row] < 0 { return -1 }
+        e.events.push(a.event[row])
+        return a.event[row]
+    }
+    if fusion_node_valid(e, node) == 0 { return -1 }
+    if mode == FUSION_ACTION_SEG_NEXT {
+        atom count = fusion_segmented_count(e, node)
+        if count <= 0 { return -1 }
+        shadow next = fusion_segmented_selected(e, node) + 1
+        if next >= count { next = 0 }
+        atom ev = e.action[node] + next
+        e.events.push(ev)
+        return ev
+    }
+    if mode == FUSION_ACTION_SEG_PREV {
+        atom count = fusion_segmented_count(e, node)
+        if count <= 0 { return -1 }
+        shadow prev = fusion_segmented_selected(e, node) - 1
+        if prev < 0 { prev = count - 1 }
+        atom ev = e.action[node] + prev
+        e.events.push(ev)
+        return ev
+    }
+    if mode == FUSION_ACTION_STEP_INC {
+        atom ev = e.action[node] + 1
+        e.events.push(ev)
+        return ev
+    }
+    if mode == FUSION_ACTION_STEP_DEC {
+        atom ev = e.action[node]
+        e.events.push(ev)
+        return ev
+    }
+    if mode == FUSION_ACTION_ACTIVATE {
+        if e.focus < 0 { return -1 }
+        if fusion_activate(e, e.focus) == 1 {
+            return e.action[e.focus]
+        }
+        return -1
+    }
+    return -1
+}
+
+// Dispatch a key: innermost in-scope binding for that key
+// wins, global bindings are the fallback. Returns the queued
+// event id, or -1 when unbound (the caller then feeds the key
+// to fusion_key as usual).
+pulse fusion_action_key(e: mut_ref Fusion,
+        a: ref FusionActions, key: int) -> int {
+    shadow best = -1
+    shadow best_rank = 2000000
+    shadow i = 0
+    while i < a.name.len() {
+        if a.key[i] == key {
+            atom rank = fusion_action_scope_rank(e, a.scope[i])
+            if rank >= 0 {
+                if rank < best_rank {
+                    best_rank = rank
+                    best = i
+                }
+            }
+        }
+        i += 1
+    }
+    if best < 0 { return -1 }
+    return fusion_action_fire(e, a, best)
+}
+
+// Dispatch by action name (menu / palette / test path): same
+// scoping rule as keys. Returns the queued event id or -1.
+pulse fusion_action_dispatch(e: mut_ref Fusion,
+        a: ref FusionActions, name: str) -> int {
+    shadow best = -1
+    shadow best_rank = 2000000
+    shadow i = 0
+    while i < a.name.len() {
+        if a.name[i] == name {
+            atom rank = fusion_action_scope_rank(e, a.scope[i])
+            if rank >= 0 {
+                if rank < best_rank {
+                    best_rank = rank
+                    best = i
+                }
+            }
+        }
+        i += 1
+    }
+    if best < 0 { return -1 }
+    return fusion_action_fire(e, a, best)
+}
+
+// ---- kit default bindings ----
+// Scoped to the control subtree, so arrows only steer the
+// control while focus is inside it; the queued events are the
+// exact ids a tap queues, absorbed by the existing kit pulses.
+
+pulse fusion_kit_bind_segmented(a: mut_ref FusionActions,
+        box: int) {
+    fusion_action_add(a, "segmented.next", FUSION_KEY_RIGHT,
+        box, FUSION_ACTION_SEG_NEXT, -1, box)
+    fusion_action_add(a, "segmented.prev", FUSION_KEY_LEFT,
+        box, FUSION_ACTION_SEG_PREV, -1, box)
+}
+
+pulse fusion_kit_bind_stepper(a: mut_ref FusionActions,
+        box: int) {
+    fusion_action_add(a, "stepper.increment", FUSION_KEY_RIGHT,
+        box, FUSION_ACTION_STEP_INC, -1, box)
+    fusion_action_add(a, "stepper.increment", FUSION_KEY_UP,
+        box, FUSION_ACTION_STEP_INC, -1, box)
+    fusion_action_add(a, "stepper.decrement", FUSION_KEY_LEFT,
+        box, FUSION_ACTION_STEP_DEC, -1, box)
+    fusion_action_add(a, "stepper.decrement", FUSION_KEY_DOWN,
+        box, FUSION_ACTION_STEP_DEC, -1, box)
+}
+
+// Down/Enter on a focused select queues its open event (the
+// app absorbs and calls fusion_select_open, as with a tap).
+pulse fusion_kit_bind_select(e: ref Fusion,
+        a: mut_ref FusionActions, id: int) {
+    fusion_action_add(a, "select.open", FUSION_KEY_DOWN,
+        id, FUSION_ACTION_QUEUE, e.action[id], id)
+    fusion_action_add(a, "select.open", FUSION_KEY_ENTER,
+        id, FUSION_ACTION_QUEUE, e.action[id], id)
+}
+
+// Enter/Space on the accordion header queues its toggle event.
+pulse fusion_kit_bind_accordion(e: ref Fusion,
+        a: mut_ref FusionActions, box: int) {
+    atom header = e.max_i[box]
+    fusion_action_add(a, "accordion.toggle", FUSION_KEY_ENTER,
+        header, FUSION_ACTION_QUEUE, e.action[header], box)
+    fusion_action_add(a, "accordion.toggle", FUSION_KEY_SPACE,
+        header, FUSION_ACTION_QUEUE, e.action[header], box)
+}

@@ -129,7 +129,9 @@ pulse fusion_tick(e: mut_ref Fusion, now_ms: int) -> int {
             while ti < e.overlay_stack.len() {
                 atom oid = e.overlay_stack[ti]
                 if e.kind[oid] == FUSION_OVERLAY {
-                    if e.value_i[oid] == FUSION_OVERLAY_TOAST {
+                    if e.value_i[oid] == FUSION_OVERLAY_TOAST
+                            || e.value_i[oid]
+                                == FUSION_OVERLAY_TOOLTIP {
                         shadow rest: Vec<int> = spawn Vec<int> { }
                         shadow tj = 0
                         while tj < e.overlay_stack.len() {

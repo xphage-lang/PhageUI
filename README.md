@@ -61,7 +61,7 @@ Compile and render it today through the prototype compiler
 
 ```sh
 python3 tools/xui_compile.py examples/widgets.xui -o /tmp/widgets.xp --demo-clicks
-$XPHAGE build /tmp/widgets.xp src/aeoncorex/fusion/fusion.xp src/aeoncorex/fusion/font/font.xp src/aeoncorex/fusion/core/core.xp src/aeoncorex/fusion/widgets/widgets.xp src/aeoncorex/fusion/text/text.xp src/aeoncorex/fusion/layout/layout.xp src/aeoncorex/fusion/input/input.xp src/aeoncorex/fusion/animation/animation.xp src/aeoncorex/fusion/render/render.xp src/aeoncorex/fusion/resource/resource.xp src/aeoncorex/fusion/kit/kit.xp src/aeoncorex/fusion/audit/audit.xp src/aeoncorex/fusion/testing/testing.xp
+$XPHAGE build /tmp/widgets.xp src/aeoncorex/fusion/fusion.xp src/aeoncorex/fusion/font/font.xp src/aeoncorex/fusion/core/core.xp src/aeoncorex/fusion/widgets/widgets.xp src/aeoncorex/fusion/text/text.xp src/aeoncorex/fusion/layout/layout.xp src/aeoncorex/fusion/input/input.xp src/aeoncorex/fusion/animation/animation.xp src/aeoncorex/fusion/render/render.xp src/aeoncorex/fusion/resource/resource.xp src/aeoncorex/fusion/kit/kit.xp src/aeoncorex/fusion/semantics/semantics.xp src/aeoncorex/fusion/actions/actions.xp src/aeoncorex/fusion/editor/editor.xp src/aeoncorex/fusion/audit/audit.xp src/aeoncorex/fusion/testing/testing.xp
 ./a.out out        # writes out/widgets.png (Count: 1 after the demo clicks)
 ```
 
@@ -239,7 +239,7 @@ headless and deterministic:
 tests/run_tests.sh
 
 # or by hand:
-$XPHAGE build examples/counter.xp src/aeoncorex/fusion/fusion.xp src/aeoncorex/fusion/font/font.xp src/aeoncorex/fusion/core/core.xp src/aeoncorex/fusion/widgets/widgets.xp src/aeoncorex/fusion/text/text.xp src/aeoncorex/fusion/layout/layout.xp src/aeoncorex/fusion/input/input.xp src/aeoncorex/fusion/animation/animation.xp src/aeoncorex/fusion/render/render.xp src/aeoncorex/fusion/resource/resource.xp src/aeoncorex/fusion/kit/kit.xp src/aeoncorex/fusion/audit/audit.xp src/aeoncorex/fusion/testing/testing.xp
+$XPHAGE build examples/counter.xp src/aeoncorex/fusion/fusion.xp src/aeoncorex/fusion/font/font.xp src/aeoncorex/fusion/core/core.xp src/aeoncorex/fusion/widgets/widgets.xp src/aeoncorex/fusion/text/text.xp src/aeoncorex/fusion/layout/layout.xp src/aeoncorex/fusion/input/input.xp src/aeoncorex/fusion/animation/animation.xp src/aeoncorex/fusion/render/render.xp src/aeoncorex/fusion/resource/resource.xp src/aeoncorex/fusion/kit/kit.xp src/aeoncorex/fusion/semantics/semantics.xp src/aeoncorex/fusion/actions/actions.xp src/aeoncorex/fusion/editor/editor.xp src/aeoncorex/fusion/audit/audit.xp src/aeoncorex/fusion/testing/testing.xp
 ./a.out out        # writes out/counter.ppm and out/counter.png
 ```
 
@@ -344,7 +344,10 @@ skipped for clean subtrees).
 - `src/aeoncorex/fusion/animation/animation.xp` — `strand` tweens on an injected clock.
 - `src/aeoncorex/fusion/render/render.xp` — software rasteriser, paint, screenshots.
 - `src/aeoncorex/fusion/resource/resource.xp` — decoded-asset LRU cache, byte budget, context-loss contract.
-- `src/aeoncorex/fusion/kit/kit.xp` — composed kit controls: card, accordion, select, tooltip, skeleton, spinner, segmented, stepper.
+- `src/aeoncorex/fusion/kit/kit.xp` — composed kit controls: card, accordion, select, tooltip (anchored, placement-flipping), skeleton, spinner, segmented, stepper; kit controls set explicit semantics roles/state.
+- `src/aeoncorex/fusion/semantics/semantics.xp` — derived semantics tree (role/label/value/expanded/selected/checked/bounds), snapshot diff, indented agent dump.
+- `src/aeoncorex/fusion/actions/actions.xp` — named actions + keybindings: scoped bubbling dispatch, kit default bindings (arrows/Enter/Space).
+- `src/aeoncorex/fusion/editor/editor.xp` — multi-line editor core: line buffer, 2D caret/selection, word motion, undo/redo, gutter/visible-window geometry.
 - `src/aeoncorex/fusion/audit/audit.xp` — layout auditor (overflow, overlap, touch-target, text-overflow findings + report).
 - `src/aeoncorex/fusion/testing/testing.xp` — headless test harness (find/tap/type/assert on an injected clock, no window/GPU).
 - `src/aeoncorex/fusion/font/font.xp` — generated SDF glyph atlas + metrics

@@ -7,6 +7,57 @@ and web apps.
 
 ## [Unreleased]
 
+### Added (semantics, actions, editor core, anchored tooltip, .xui kit, 2026-12-31)
+
+- Semantics tree (`src/aeoncorex/fusion/semantics/semantics.xp`):
+  derived flat snapshot of the mounted scene (role / label /
+  value / expanded / selected / checked / disabled / focused /
+  bounds, depth-annotated), role/label queries, indented agent
+  dump, and snapshot diff keyed by (node, generation). Explicit
+  per-node `sem_role` / `sem_expanded` / `sem_selected` state in
+  core; kit controls set roles (card group, accordion
+  button+expanded, select combobox+expanded with the selected
+  option as value, segmented tablist + tab chips+selected,
+  stepper spinbutton, skeleton/spinner progressbar, tooltip).
+  The TalkBack a11y tree reads the same explicit role.
+- Testing by semantics (`testing.xp`): find by role / label /
+  role+label, tap by label, expanded/selected/value/role
+  assertions, semantics dump for failures.
+- Actions + keybindings (`src/aeoncorex/fusion/actions/actions.xp`):
+  named actions, key binding + rebinding, scoped bubbling
+  dispatch from the focused node (innermost scope wins, global
+  fallback), dispatch by name, and kit default bindings
+  (segmented/stepper arrows, select Down/Enter, accordion
+  Enter/Space) queueing the same events taps queue.
+- Anchored tooltip (`fusion_tooltip_anchored`): new
+  `FUSION_OVERLAY_TOOLTIP` overlay mode placed next to its
+  anchor with placement flip + screen clamp (pure geometry in
+  layout `fusion_tooltip_place`); disposed anchor falls back to
+  the bottom pill; auto-expires like a toast. The bottom-pill
+  `fusion_tooltip` remains for unanchored hints.
+- `.xui` kit vocabulary (`tools/xui_compile.py`,
+  `examples/kit.xui`): Card / Accordion / Select+Option /
+  Segmented+Segment / Stepper / Skeleton / Spinner lower to
+  the kit builder API, with reserved action-id spans so
+  auto-assigned ids never collide with option/chip/stepper
+  offsets. `tests/run_tests.sh` compiles and runs kit.xui.
+- Editor core (`src/aeoncorex/fusion/editor/editor.xp`):
+  multi-line buffer, 2D caret + selection, insert/newline/
+  backspace/delete over selections, word motion, smart home,
+  undo/redo, dirty tracking, gutter width, visible-line
+  window, caret geometry. Byte columns; grapheme/bidi/IME
+  remain shell-layer concerns (stated in the module header).
+- Layout audit gains `unlabelled-role`: an explicit semantics
+  role with no accessible name is a finding.
+- Canonical build list gains semantics/actions/editor
+  everywhere it is mirrored (MODULES.md, run_tests.sh,
+  xui_compile.py, fusion.xp, README, examples, android/web/
+  vulkan/webgpu build lists).
+- Tests 766 -> 849, built and run with the latest compiler
+  (v0.3.4). No Fusion release (hold: stable Android + web;
+  phone visual proof still pending).
+
+
 ### Added (kit controls, headless testing, layout audit, 2026-12-31)
 
 - Kit controls (`src/aeoncorex/fusion/kit/kit.xp`), composed from

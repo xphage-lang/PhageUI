@@ -38,6 +38,9 @@ ENGINE = [
     "src/aeoncorex/fusion/render/render.xp",
     "src/aeoncorex/fusion/resource/resource.xp",
     "src/aeoncorex/fusion/kit/kit.xp",
+    "src/aeoncorex/fusion/semantics/semantics.xp",
+    "src/aeoncorex/fusion/actions/actions.xp",
+    "src/aeoncorex/fusion/editor/editor.xp",
     "src/aeoncorex/fusion/audit/audit.xp",
     "src/aeoncorex/fusion/testing/testing.xp",
 ]

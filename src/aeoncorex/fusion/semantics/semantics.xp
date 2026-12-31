@@ -1,0 +1,370 @@
+// semantics.xp -- Fusion UI derived semantics tree.
+//
+// Responsibility: derive a flat, depth-annotated semantics
+// snapshot from the mounted scene (root + overlay stack) each
+// time it is asked for: role, label, value, expanded / selected
+// / checked state, disabled / focused, and layout bounds per
+// meaningful node. This is the agent- and test-facing twin of
+// the TalkBack a11y tree (input.xp fusion_a11y_tree): same role
+// vocabulary (explicit sem_role wins over the kind-derived
+// role), but structured data instead of a serialised string, so
+// headless tests query by role/label/value (testing.xp), agents
+// dump it as indented text, and two snapshots diff to exactly
+// what changed between frames.
+// Depends on: core (arena, sem_* fields), input (a11y role /
+// label derivation, absolute position, focusable set), kit
+// (combobox selected-option value).
+// Public API: FusionSemantics forge, weave_sem_role /
+// weave_sem_expanded / weave_sem_selected, fusion_semantics
+// (snapshot), fusion_sem_count, fusion_sem_find_role /
+// find_label / find_role_label / count_role / index_of_node,
+// fusion_semantics_dump, fusion_semantics_diff (+ count).
+// Honest limits: bounds are untransformed layout rects (the
+// a11y tree carries the transformed TalkBack bounds); a node
+// with no role, no label and no focus is layout structure and
+// is omitted, so the snapshot is the meaningful tree, not the
+// arena. Value is a display string, not a typed value.
+// Module map + canonical build list: src/MODULES.md.
+
+// One row per meaningful node, parallel arrays like the arena.
+forge FusionSemantics {
+    node: Vec<int>
+    gen: Vec<int>
+    depth: Vec<int>
+    role: Vec<str>
+    label: Vec<str>
+    value: Vec<str>
+    expanded: Vec<int>
+    selected: Vec<int>
+    checked: Vec<int>
+    disabled: Vec<int>
+    focused: Vec<int>
+    x: Vec<int>
+    y: Vec<int>
+    w: Vec<int>
+    h: Vec<int>
+}
+
+// Explicit role override (kit controls set these; apps may too
+// for composed controls). "" restores kind-derived derivation.
+pulse weave_sem_role(e: mut_ref Fusion, id: int,
+        role: str) -> int {
+    e.sem_role[id] = role
+    fusion_touch(e, id, 0, 1)
+    return id
+}
+
+// Expanded state for disclosure controls (-1 = not applicable).
+pulse weave_sem_expanded(e: mut_ref Fusion, id: int,
+        expanded: int) -> int {
+    e.sem_expanded[id] = fusion_clamp(expanded, -1, 1)
+    fusion_touch(e, id, 0, 1)
+    return id
+}
+
+// Selected state for tab / option style controls (-1 = n/a).
+pulse weave_sem_selected(e: mut_ref Fusion, id: int,
+        selected: int) -> int {
+    e.sem_selected[id] = fusion_clamp(selected, -1, 1)
+    fusion_touch(e, id, 0, 1)
+    return id
+}
+
+// Display value per node: the state a screen reader or a test
+// asserts on. Kit roles first (their state lives on the
+// composed container), then the stateful widget kinds.
+pulse fusion_sem_value_of(e: ref Fusion, id: int,
+        role: str) -> str {
+    if role == "spinbutton" { return f"{e.value_i[id]}" }
+    if role == "combobox" {
+        return fusion_select_label(e, id)
+    }
+    if role == "tablist" { return f"{e.value_i[id]}" }
+    if e.kind[id] == FUSION_TEXT_FIELD { return e.text[id] }
+    if e.kind[id] == FUSION_SLIDER { return f"{e.value_i[id]}" }
+    if e.kind[id] == FUSION_PROGRESS {
+        return f"{e.value_i[id]}"
+    }
+    if e.kind[id] == FUSION_LAZY_LIST {
+        return f"{e.value_i[id]}"
+    }
+    if e.kind[id] == FUSION_SCROLL {
+        return f"{e.scroll_y[id]}"
+    }
+    if e.kind[id] == FUSION_TOGGLE {
+        if e.value_i[id] != 0 { return "on" }
+        return "off"
+    }
+    return ""
+}
+
+pulse fusion_sem_checked_of(e: ref Fusion, id: int) -> int {
+    atom kind = e.kind[id]
+    shadow checkable = 0
+    if kind == FUSION_TOGGLE { checkable = 1 }
+    if kind == FUSION_CHECKBOX { checkable = 1 }
+    if kind == FUSION_RADIO { checkable = 1 }
+    if kind == FUSION_CHIP { checkable = 1 }
+    if checkable == 0 { return -1 }
+    if e.value_i[id] != 0 { return 1 }
+    return 0
+}
+
+pulse fusion_sem_selected_of(e: ref Fusion, id: int) -> int {
+    if e.sem_selected[id] >= 0 { return e.sem_selected[id] }
+    if e.kind[id] == FUSION_RADIO {
+        if e.value_i[id] != 0 { return 1 }
+        return 0
+    }
+    return -1
+}
+
+// Meaningful = carries a role, a label, or focus. Plain layout
+// containers, spacers and dividers are structure, not semantics.
+pulse fusion_sem_meaningful(e: ref Fusion, id: int) -> int {
+    atom role = fusion_a11y_role(e, id)
+    if role != "container" { return 1 }
+    if fusion_a11y_label_of(e, id).len() > 0 { return 1 }
+    if fusion_is_focusable(e, id) == 1 { return 1 }
+    return 0
+}
+
+pulse fusion_sem_walk(e: ref Fusion, s: mut_ref FusionSemantics,
+        id: int, depth: int) {
+    if fusion_node_valid(e, id) == 0 { return }
+    shadow child_depth = depth
+    if fusion_sem_meaningful(e, id) == 1 {
+        atom role = fusion_a11y_role(e, id)
+        s.node.push(id)
+        s.gen.push(e.generation[id])
+        s.depth.push(depth)
+        s.role.push(role)
+        shadow label = fusion_a11y_label_of(e, id)
+        if role == "combobox" {
+            if e.a11y_label[id].len() == 0 {
+                label = fusion_select_label(e, id)
+            }
+        }
+        s.label.push(label)
+        s.value.push(fusion_sem_value_of(e, id, role))
+        s.expanded.push(e.sem_expanded[id])
+        s.selected.push(fusion_sem_selected_of(e, id))
+        s.checked.push(fusion_sem_checked_of(e, id))
+        s.disabled.push(e.disabled[id])
+        if e.focus == id {
+            s.focused.push(1)
+        } else {
+            s.focused.push(0)
+        }
+        s.x.push(fusion_abs_x(e, id))
+        s.y.push(fusion_abs_y(e, id))
+        s.w.push(e.w[id])
+        s.h.push(e.h[id])
+        child_depth = depth + 1
+    }
+    shadow child = e.first_child[id]
+    while child != -1 {
+        fusion_sem_walk(e, s, child, child_depth)
+        child = e.next_sibling[child]
+    }
+}
+
+// Snapshot the mounted scene. Call after fusion_layout (the
+// headless harness frame does layout + render) so bounds are
+// the arranged geometry.
+pulse fusion_semantics(e: ref Fusion) -> FusionSemantics {
+    shadow s = spawn FusionSemantics {
+        node: spawn Vec<int> { }, gen: spawn Vec<int> { },
+        depth: spawn Vec<int> { }, role: spawn Vec<str> { },
+        label: spawn Vec<str> { }, value: spawn Vec<str> { },
+        expanded: spawn Vec<int> { },
+        selected: spawn Vec<int> { },
+        checked: spawn Vec<int> { },
+        disabled: spawn Vec<int> { },
+        focused: spawn Vec<int> { }, x: spawn Vec<int> { },
+        y: spawn Vec<int> { }, w: spawn Vec<int> { },
+        h: spawn Vec<int> { },
+    }
+    if e.root >= 0 { fusion_sem_walk(e, s, e.root, 0) }
+    shadow i = 0
+    while i < e.overlay_stack.len() {
+        fusion_sem_walk(e, s, e.overlay_stack[i], 0)
+        i += 1
+    }
+    return s
+}
+
+pulse fusion_sem_count(s: ref FusionSemantics) -> int {
+    return s.node.len()
+}
+
+// Row index of a node id in the snapshot, or -1.
+pulse fusion_sem_index_of_node(s: ref FusionSemantics,
+        node: int) -> int {
+    shadow i = 0
+    while i < s.node.len() {
+        if s.node[i] == node { return i }
+        i += 1
+    }
+    return -1
+}
+
+// First node with this role, or -1.
+pulse fusion_sem_find_role(s: ref FusionSemantics,
+        role: str) -> int {
+    shadow i = 0
+    while i < s.node.len() {
+        if s.role[i] == role { return s.node[i] }
+        i += 1
+    }
+    return -1
+}
+
+// First node whose accessible label matches exactly, or -1.
+pulse fusion_sem_find_label(s: ref FusionSemantics,
+        label: str) -> int {
+    shadow i = 0
+    while i < s.node.len() {
+        if s.label[i] == label { return s.node[i] }
+        i += 1
+    }
+    return -1
+}
+
+// First node with both role and label (the precise query when
+// a label repeats across roles), or -1.
+pulse fusion_sem_find_role_label(s: ref FusionSemantics,
+        role: str, label: str) -> int {
+    shadow i = 0
+    while i < s.node.len() {
+        if s.role[i] == role {
+            if s.label[i] == label { return s.node[i] }
+        }
+        i += 1
+    }
+    return -1
+}
+
+pulse fusion_sem_count_role(s: ref FusionSemantics,
+        role: str) -> int {
+    shadow n = 0
+    shadow i = 0
+    while i < s.node.len() {
+        if s.role[i] == role { n += 1 }
+        i += 1
+    }
+    return n
+}
+
+// Indented text dump for agents and failure messages:
+//   - button "Details" expanded=1 bounds=16,120,358,48 node=7
+// State fields print only when applicable (not -1 / non-empty),
+// so the dump stays readable.
+pulse fusion_sem_line(s: ref FusionSemantics, i: int) -> str {
+    shadow out = ""
+    shadow d = 0
+    while d < s.depth[i] {
+        out += "  "
+        d += 1
+    }
+    out += "- " + s.role[i]
+    if s.label[i].len() > 0 {
+        out += " \"" + fusion_a11y_escape(s.label[i]) + "\""
+    }
+    if s.value[i].len() > 0 {
+        out += " value=\"" + fusion_a11y_escape(s.value[i]) + "\""
+    }
+    if s.expanded[i] >= 0 { out += f" expanded={s.expanded[i]}" }
+    if s.selected[i] >= 0 { out += f" selected={s.selected[i]}" }
+    if s.checked[i] >= 0 { out += f" checked={s.checked[i]}" }
+    if s.disabled[i] != 0 { out += " disabled=1" }
+    if s.focused[i] != 0 { out += " focused=1" }
+    out += f" bounds={s.x[i]},{s.y[i]},{s.w[i]},{s.h[i]}"
+    out += f" node={s.node[i]}"
+    return out
+}
+
+pulse fusion_semantics_dump(s: ref FusionSemantics) -> str {
+    shadow out = ""
+    shadow i = 0
+    while i < s.node.len() {
+        out += fusion_sem_line(s, i) + "\n"
+        i += 1
+    }
+    return out
+}
+
+// Row identity across snapshots is (node, generation): a
+// recycled arena slot is a different semantic node.
+pulse fusion_sem_row_in(s: ref FusionSemantics, node: int,
+        gen: int) -> int {
+    shadow i = 0
+    while i < s.node.len() {
+        if s.node[i] == node {
+            if s.gen[i] == gen { return i }
+        }
+        i += 1
+    }
+    return -1
+}
+
+pulse fusion_sem_row_changed(a: ref FusionSemantics, ai: int,
+        b: ref FusionSemantics, bi: int) -> int {
+    if a.role[ai] != b.role[bi] { return 1 }
+    if a.label[ai] != b.label[bi] { return 1 }
+    if a.value[ai] != b.value[bi] { return 1 }
+    if a.expanded[ai] != b.expanded[bi] { return 1 }
+    if a.selected[ai] != b.selected[bi] { return 1 }
+    if a.checked[ai] != b.checked[bi] { return 1 }
+    if a.disabled[ai] != b.disabled[bi] { return 1 }
+    if a.focused[ai] != b.focused[bi] { return 1 }
+    if a.x[ai] != b.x[bi] { return 1 }
+    if a.y[ai] != b.y[bi] { return 1 }
+    if a.w[ai] != b.w[bi] { return 1 }
+    if a.h[ai] != b.h[bi] { return 1 }
+    return 0
+}
+
+// Diff two snapshots: one line per added (+), removed (-) or
+// changed (~) row, keyed by (node, generation). An unchanged
+// scene diffs to the empty string, so a test can assert a
+// frame changed nothing semantic, or print exactly what did.
+pulse fusion_semantics_diff(old_s: ref FusionSemantics,
+        new_s: ref FusionSemantics) -> str {
+    shadow out = ""
+    shadow i = 0
+    while i < new_s.node.len() {
+        atom oi = fusion_sem_row_in(old_s, new_s.node[i],
+            new_s.gen[i])
+        if oi < 0 {
+            out += "+ " + fusion_sem_line(new_s, i) + "\n"
+        } else {
+            if fusion_sem_row_changed(old_s, oi, new_s, i) == 1 {
+                out += "~ " + fusion_sem_line(new_s, i) + "\n"
+            }
+        }
+        i += 1
+    }
+    shadow j = 0
+    while j < old_s.node.len() {
+        atom ni = fusion_sem_row_in(new_s, old_s.node[j],
+            old_s.gen[j])
+        if ni < 0 {
+            out += "- " + fusion_sem_line(old_s, j) + "\n"
+        }
+        j += 1
+    }
+    return out
+}
+
+pulse fusion_semantics_diff_count(old_s: ref FusionSemantics,
+        new_s: ref FusionSemantics) -> int {
+    atom diff = fusion_semantics_diff(old_s, new_s)
+    shadow n = 0
+    shadow i = 0
+    while i < diff.len() {
+        if cast(diff.byte_at(i), int) == 10 { n += 1 }
+        i += 1
+    }
+    return n
+}

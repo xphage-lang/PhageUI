@@ -3,7 +3,7 @@
 // Responsibility: the ready-made control set every app would
 // otherwise rebuild -- card, accordion, select (dropdown),
 // tooltip, skeleton loading bars, spinner, segmented control and
-// stepper -- composed from the existing node kinds (no new node
+// stepper, anchored tooltip -- composed from the existing node kinds (no new node
 // kind, so layout / paint / input / a11y / DL all keep working
 // unchanged). State lives on the composed nodes themselves
 // (value_i / min_i / max_i / step_i, the same convention
@@ -16,7 +16,12 @@
 // / body), fusion_select (+ add / open / choose / value / label),
 // fusion_tooltip, fusion_skeleton (+ lines / tick),
 // fusion_spinner (+ tick), fusion_segmented (+ add / choose /
-// selected), fusion_stepper (+ apply / value / set).
+// selected), fusion_stepper (+ apply / value / set),
+// fusion_tooltip_anchored. Kit controls set explicit
+// semantics roles/state (semantics.xp): accordion header
+// button+expanded, select combobox+expanded, segmented
+// tablist with tab chips+selected, stepper spinbutton,
+// card group, skeleton/spinner progressbar, tooltip tooltip.
 // Event contract (same as every Fusion widget): interaction
 // queues the action id for fusion_poll_event; the app absorbs it
 // and calls the matching kit pulse. Programmatic setters never
@@ -35,6 +40,8 @@ pulse fusion_card(e: mut_ref Fusion, title: str) -> int {
     e.radius[id] = 16
     weave_theme_role(e, id, FUSION_THEME_SURFACE)
     weave_shadow(e, id, 0, 2, 8, 60)
+    e.sem_role[id] = "group"
+    if title.len() > 0 { weave_a11y_label(e, id, title) }
     if title.len() > 0 {
         atom heading = fusion_vision(e, title)
         weave_typography(e, heading, FUSION_FONT_SUBTITLE,
@@ -87,6 +94,8 @@ pulse fusion_accordion_refresh(e: mut_ref Fusion, box: int) {
         fusion_set_text(e, header, ">  " + e.text[box])
     }
     weave_a11y_label(e, header, e.text[box])
+    e.sem_role[header] = "button"
+    e.sem_expanded[header] = e.value_i[box]
 }
 
 pulse fusion_accordion_set(e: mut_ref Fusion, box: int,
@@ -140,6 +149,8 @@ pulse fusion_select(e: mut_ref Fusion, action: int) -> int {
     e.min_i[id] = options
     e.value_i[id] = -1
     e.step_i[id] = -1
+    e.sem_role[id] = "combobox"
+    e.sem_expanded[id] = 0
     fusion_select_refresh(e, id)
     return id
 }
@@ -184,7 +195,11 @@ pulse fusion_select_refresh(e: mut_ref Fusion, id: int) {
     } else {
         fusion_set_text(e, id, label + "  v")
     }
-    weave_a11y_label(e, id, label)
+    // No a11y label write here: the combobox name is the app's
+    // weave_a11y_label ("Colour"), the selected option is its
+    // value (semantics.xp reads fusion_select_label). Writing
+    // the option as the label would erase the app's name on
+    // every choose.
 }
 
 pulse fusion_select_open(e: mut_ref Fusion, id: int) -> int {
@@ -199,6 +214,7 @@ pulse fusion_select_open(e: mut_ref Fusion, id: int) -> int {
         i += 1
     }
     e.step_i[id] = menu
+    e.sem_expanded[id] = 1
     return menu
 }
 
@@ -217,6 +233,7 @@ pulse fusion_select_choose(e: mut_ref Fusion, id: int,
         }
         e.step_i[id] = -1
     }
+    e.sem_expanded[id] = 0
     fusion_touch(e, id, 1, 1)
     return e.value_i[id]
 }
@@ -230,13 +247,51 @@ pulse fusion_select_label(e: ref Fusion, id: int) -> str {
 }
 
 // ============================================================ tooltip
-// Short-lived explanatory pill (toast-mode overlay, polite live
-// region so TalkBack announces it). Auto-expires on fusion_tick
-// like a toast; fusion_overlay_dismiss closes it early. Honest
-// limit: anchored positioning next to the target control is not
-// in the overlay layout yet, so it presents as a bottom pill.
+// Short-lived explanatory pill (polite live region so TalkBack
+// announces it). Auto-expires on fusion_tick like a toast;
+// fusion_overlay_dismiss closes it early. fusion_tooltip is the
+// unanchored bottom pill; fusion_tooltip_anchored places the
+// pill next to its anchor control (placement flips when the
+// preferred side has no room, layout.xp fusion_tooltip_place).
 pulse fusion_tooltip(e: mut_ref Fusion, text: str) -> int {
     return fusion_toast(e, text, 2500)
+}
+
+// Placement preferences for fusion_tooltip_anchored.
+atom FUSION_TOOLTIP_ABOVE: int = 0
+atom FUSION_TOOLTIP_BELOW: int = 1
+atom FUSION_TOOLTIP_LEFT: int = 2
+atom FUSION_TOOLTIP_RIGHT: int = 3
+
+// Anchored tooltip: overlay mode FUSION_OVERLAY_TOOLTIP, anchor
+// node id in hue_i, preferred placement in step_i, gap px in
+// max_i (child-id/state convention, see header). The anchor
+// must be laid out (a frame must have run) for placement; if
+// the anchor is later disposed the layout falls back to the
+// bottom pill instead of painting at a stale rect.
+pulse fusion_tooltip_anchored(e: mut_ref Fusion, anchor: int,
+        text: str, placement: int) -> int {
+    atom box = fusion_overlay(e, FUSION_OVERLAY_TOOLTIP, 1)
+    e.pad_x[box] = 12
+    e.pad_y[box] = 8
+    e.radius[box] = 10
+    e.theme_role[box] = FUSION_THEME_NONE
+    e.bg[box] = fusion_color("#23233A")
+    e.hue_i[box] = anchor
+    e.step_i[box] = fusion_clamp(placement, 0, 3)
+    e.max_i[box] = 8
+    e.sem_role[box] = "tooltip"
+    weave_a11y_label(e, box, text)
+    atom label = fusion_vision(e, text)
+    weave_a11y_live(e, label, FUSION_A11Y_LIVE_POLITE)
+    weave_a11y_live(e, box, FUSION_A11Y_LIVE_POLITE)
+    fusion_a11y_announce(e, text)
+    weave_font_size(e, label, FUSION_FONT_BODY)
+    e.fg[label] = fusion_color("#FFFFFF")
+    fusion_add(e, box, label)
+    e.toast_until_ms = e.now_ms + 2500
+    fusion_overlay_show(e, box)
+    return box
 }
 
 // ============================================================ skeleton
@@ -251,6 +306,8 @@ pulse fusion_skeleton(e: mut_ref Fusion, w: int, h: int) -> int {
     e.radius[id] = fusion_max(h, 8) / 2
     e.bg[id] = e.th_border
     e.alpha[id] = 140
+    e.sem_role[id] = "progressbar"
+    weave_a11y_label(e, id, "Loading")
     return id
 }
 
@@ -302,6 +359,7 @@ pulse fusion_spinner(e: mut_ref Fusion, size: int) -> int {
     e.fixed_w[id] = fusion_max(size, 16)
     e.fixed_h[id] = fusion_max(size, 16)
     weave_a11y_label(e, id, "Loading")
+    e.sem_role[id] = "progressbar"
     return id
 }
 
@@ -323,6 +381,7 @@ pulse fusion_segmented(e: mut_ref Fusion, base_action: int) -> int {
     e.gap[box] = 6
     e.action[box] = base_action
     e.value_i[box] = -1
+    e.sem_role[box] = "tablist"
     return box
 }
 
@@ -341,6 +400,8 @@ pulse fusion_segmented_add(e: mut_ref Fusion, box: int,
     atom index = fusion_segmented_count(e, box)
     atom chip = fusion_chip(e, label, 0, e.action[box] + index)
     e.fixed_h[chip] = FUSION_MIN_TOUCH_TARGET
+    e.sem_role[chip] = "tab"
+    e.sem_selected[chip] = 0
     fusion_add(e, box, chip)
     if e.value_i[box] < 0 {
         fusion_segmented_choose(e, box, 0)
@@ -360,8 +421,10 @@ pulse fusion_segmented_choose(e: mut_ref Fusion, box: int,
     while child != -1 {
         if n == index {
             e.value_i[child] = 1
+            e.sem_selected[child] = 1
         } else {
             e.value_i[child] = 0
+            e.sem_selected[child] = 0
         }
         fusion_touch(e, child, 0, 1)
         n += 1
@@ -402,6 +465,8 @@ pulse fusion_stepper(e: mut_ref Fusion, value: int, min_v: int,
     e.step_i[box] = fusion_max(step, 1)
     e.value_i[box] = fusion_clamp(value, e.min_i[box],
         e.max_i[box])
+    e.sem_role[box] = "spinbutton"
+    weave_a11y_label(e, box, "Quantity")
     atom minus = fusion_trigger(e, "-", action)
     e.bg[minus] = -1
     e.fg[minus] = e.th_text

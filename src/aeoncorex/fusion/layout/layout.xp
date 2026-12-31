@@ -432,6 +432,53 @@ pulse fusion_layout(e: mut_ref Fusion) {
     e.layout_done = 1
 }
 
+// Anchored tooltip placement (pure geometry, unit-tested):
+// preferred side 0 above / 1 below / 2 left / 3 right of the
+// anchor rect, flipping to the opposite side when the
+// preferred side cannot fit the pill, then clamping inside
+// the screen with an 8px margin. out = [x, y, placement_used].
+pulse fusion_tooltip_place(ax: int, ay: int, aw: int, ah: int,
+        tw: int, th: int, fb_w: int, fb_h: int, placement: int,
+        gap: int, out: mut_ref Vec<int>) {
+    shadow side = fusion_clamp(placement, 0, 3)
+    if side == 0 {
+        if ay - gap - th < 8 {
+            if ay + ah + gap + th <= fb_h - 8 { side = 1 }
+        }
+    }
+    if side == 1 {
+        if ay + ah + gap + th > fb_h - 8 {
+            if ay - gap - th >= 8 { side = 0 }
+        }
+    }
+    if side == 2 {
+        if ax - gap - tw < 8 {
+            if ax + aw + gap + tw <= fb_w - 8 { side = 3 }
+        }
+    }
+    if side == 3 {
+        if ax + aw + gap + tw > fb_w - 8 {
+            if ax - gap - tw >= 8 { side = 2 }
+        }
+    }
+    shadow x = ax + (aw - tw) / 2
+    shadow y = ay - gap - th
+    if side == 1 { y = ay + ah + gap }
+    if side == 2 {
+        x = ax - gap - tw
+        y = ay + (ah - th) / 2
+    }
+    if side == 3 {
+        x = ax + aw + gap
+        y = ay + (ah - th) / 2
+    }
+    x = fusion_clamp(x, 8, fusion_max(fb_w - tw - 8, 8))
+    y = fusion_clamp(y, 8, fusion_max(fb_h - th - 8, 8))
+    out.push(x)
+    out.push(y)
+    out.push(side)
+}
+
 pulse fusion_layout_overlay(e: mut_ref Fusion, id: int) {
     if fusion_node_valid(e, id) == 0 { return }
     atom mode = e.value_i[id]
@@ -444,6 +491,31 @@ pulse fusion_layout_overlay(e: mut_ref Fusion, id: int) {
         atom menu_m = fusion_measure6(e, id, e.fb_w - 16, e.fb_h)
         atom w = fusion_clamp(menu_m[1], fusion_min(menu_m[0], e.fb_w - 16), fusion_min(e.fb_w - 16, 320))
         fusion_layout_node(e, id, e.fb_w - w - 8, 56, w, -1, w, e.fb_h)
+        return
+    }
+    if mode == FUSION_OVERLAY_TOOLTIP {
+        // Anchored pill (kit fusion_tooltip_anchored): anchor id
+        // in hue_i, preferred placement in step_i, gap in max_i.
+        // A disposed anchor falls back to the bottom pill.
+        atom anchor = e.hue_i[id]
+        atom tip_m = fusion_measure6(e, id, e.fb_w - 32, e.fb_h)
+        fusion_layout_node_m(e, id, 0, 0, -1, -1, e.fb_w - 32,
+            e.fb_h, 1)
+        atom tw = fusion_min(fusion_max(e.lay_nat_w[id],
+            tip_m[0]), e.fb_w - 32)
+        atom th = e.lay_nat_h[id]
+        if fusion_node_valid(e, anchor) == 0 {
+            fusion_layout_node(e, id, (e.fb_w - tw) / 2,
+                e.fb_h - th - 24, tw, th, e.fb_w, e.fb_h)
+            return
+        }
+        shadow placed: Vec<int> = spawn Vec<int> { }
+        fusion_tooltip_place(fusion_abs_x(e, anchor),
+            fusion_abs_y(e, anchor), e.w[anchor], e.h[anchor],
+            tw, th, e.fb_w, e.fb_h, e.step_i[id], e.max_i[id],
+            placed)
+        fusion_layout_node(e, id, placed[0], placed[1], tw, th,
+            e.fb_w, e.fb_h)
         return
     }
     if mode == FUSION_OVERLAY_TOAST {

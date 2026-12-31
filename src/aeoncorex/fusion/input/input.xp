@@ -2632,6 +2632,10 @@ pulse fusion_ime_caret(e: ref Fusion) -> int {
 // the exact data a screen-reader bridge consumes, testable
 // without a device.
 pulse fusion_a11y_role(e: ref Fusion, id: int) -> str {
+    // Explicit semantics role (kit controls / weave_sem_role)
+    // wins over the kind-derived role, so TalkBack, the
+    // semantics tree and tests all read the same role.
+    if e.sem_role[id].len() > 0 { return e.sem_role[id] }
     if e.kind[id] == FUSION_TRIGGER { return "button" }
     if e.kind[id] == FUSION_TEXT_FIELD { return "textfield" }
     if e.kind[id] == FUSION_TOGGLE { return "switch" }
