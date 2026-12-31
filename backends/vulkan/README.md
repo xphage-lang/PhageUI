@@ -78,6 +78,11 @@ falls back loudly (`UnsatisfiedLinkError` is caught).
   the offscreen render — desktop swapchain presentation on a
   real GPU/driver is not yet proven (see
   `backends/desktop/README.md`).
+- Desktop macOS shell (`backends/desktop/macos/`) reuses
+  this core with `VK_EXT_metal_surface` over MoltenVK
+  (portability enumeration/subset handled in the core);
+  proof levels in `backends/desktop/macos/README.md`
+  (macOS CI job).
 - **Not yet proven:** on-device Android swapchain
   presentation (needs the Vulkan APK on a real phone: first
   frame, IME pan, resize/rotation, shaped Bangla/emoji,

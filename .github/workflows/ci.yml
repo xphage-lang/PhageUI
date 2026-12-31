@@ -19,3 +19,83 @@ jobs:
           set -eu
           xphage --version
           XPHAGE="$(command -v xphage)" sh tests/run_tests.sh
+  macos-shell:
+    # Real macOS runner (Apple silicon): compiles the AppKit/
+    # CAMetalLayer/CoreText shell against the actual SDK and
+    # runs it over MoltenVK -- offscreen readback, CoreText
+    # shaped-text test, and 30 presented window frames with
+    # --require-vulkan so the oracle fallback cannot mask a
+    # broken MoltenVK path.
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: xphage-lang/setup-xphage@v1
+      - name: Install MoltenVK + Vulkan loader/headers
+        run: |
+          set -eu
+          brew install vulkan-headers molten-vk vulkan-loader
+          ICD="$(brew --prefix molten-vk)/etc/vulkan/icd.d/MoltenVK_icd.json"
+          if [ -e "$ICD" ]; then
+            echo "VK_ICD_FILENAMES=$ICD" >> "$GITHUB_ENV"
+            echo "VK_DRIVER_FILES=$ICD" >> "$GITHUB_ENV"
+            echo "moltenvk icd: $ICD"
+          else
+            echo "no MoltenVK ICD manifest at $ICD (loader search)"
+            find "$(brew --prefix molten-vk)" -name '*icd*.json' || true
+          fi
+      - name: Build macOS shell
+        run: |
+          set -eu
+          xphage --version
+          find "$HOME/.xphage" \( -name 'xprt.c' -o -name 'libxprt.a' \) 2>/dev/null || true
+          XPHAGE="$(command -v xphage)" sh backends/desktop/macos/build.sh "$RUNNER_TEMP/fusion-desktop"
+      - name: CoreText shaped-text test
+        timeout-minutes: 5
+        run: |
+          set -eu
+          "$RUNNER_TEMP/fusion-desktop" --text-test "$RUNNER_TEMP/text.ppm"
+      - name: MoltenVK offscreen render
+        timeout-minutes: 5
+        run: |
+          set -eu
+          "$RUNNER_TEMP/fusion-desktop" --offscreen "$RUNNER_TEMP/offscreen.ppm"
+      - name: Window presentation (30 frames, swapchain required)
+        timeout-minutes: 5
+        run: |
+          set -eu
+          "$RUNNER_TEMP/fusion-desktop" --frames 30 --require-vulkan \
+            --capture "$RUNNER_TEMP/capture.ppm"
+      - name: Pixel checks
+        run: |
+          python3 - "$RUNNER_TEMP" <<'PYEOF'
+          import pathlib, sys
+          work = pathlib.Path(sys.argv[1])
+          def read_ppm(name):
+              data = (work / name).read_bytes()
+              head, px = data.split(b"255\n", 1)
+              dims = head.split()
+              assert dims[0] == b"P6", (name, head)
+              return int(dims[1]), int(dims[2]), px
+          w, h, px = read_ppm("offscreen.ppm")
+          assert (w, h) == (420, 760), (w, h)
+          colors = {}
+          for i in range(0, len(px), 3):
+              c = tuple(px[i:i+3])
+              colors[c] = colors.get(c, 0) + 1
+          print(f"offscreen {w}x{h} distinct={len(colors)} "
+                f"corner={tuple(px[0:3])}")
+          assert tuple(px[0:3]) == (108, 99, 255), "app-bar primary corner"
+          assert len(colors) > 100, "rich scene colours"
+          cw, ch, cpx = read_ppm("capture.ppm")
+          assert (cw, ch) == (420, 760), (cw, ch)
+          diff = sum(1 for i in range(0, len(px), 3)
+                     if cpx[i:i+3] != px[i:i+3])
+          print(f"capture {cw}x{ch} pixels differing from "
+                f"offscreen: {diff}")
+          assert diff == 0, "capture must match offscreen at scale 1"
+          tw, th, tpx = read_ppm("text.ppm")
+          print(f"text-test {tw}x{th}")
+          assert tw > 40 and th > 20, "shaped cluster bitmap size"
+          print("MACOS PIXELS OK")
+          PYEOF

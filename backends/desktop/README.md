@@ -1,10 +1,11 @@
 # Fusion desktop shell
 
-Linux-first native window shell consuming the same Fusion
-display list (DL v2, kinds 0–6) as Android GLES3/Vulkan and
-WebGPU. Android remains the product focus (Mac/Windows are
-future roadmap per the user); this is the desktop proof
-slice, not a release — the Fusion release hold stands.
+Native window shells consuming the same Fusion display
+list (DL v2, kinds 0–6) as Android GLES3/Vulkan and
+WebGPU: Linux/X11 and macOS/AppKit. Android remains the
+product focus (Windows is future roadmap); this is the
+desktop proof slice, not a release — the Fusion release
+hold stands.
 
 ## Layout
 
@@ -12,7 +13,11 @@ slice, not a release — the Fusion release hold stands.
 linux/shell.cpp.inc  X11 window + Vulkan presentation shell
                      (appended to the generated engine TU)
 linux/build.sh       build -> fusion-desktop binary
-macos/README.md      future: Metal/AppKit status, no code yet
+macos/               AppKit + CAMetalLayer shell over
+                     MoltenVK (VK_EXT_metal_surface),
+                     CoreText shaped text, NSPasteboard
+                     clipboard, NSTextInputClient IME,
+                     HiDPI; see macos/README.md
 windows/README.md    future: D3D12/Win32 status, no code yet
 ../common/           portable DL -> vertex builder (shared)
 ../vulkan/           Vulkan renderer core (shared with Android)
@@ -76,9 +81,12 @@ sh tests/desktop/run_desktop.sh               # full checks
   log). The swapchain path is compile-checked and shares
   the Android-proven core, but desktop swapchain
   presentation on a real GPU/driver is **not yet proven**.
-- **Not yet:** Wayland surface (XWayland runs this shell),
-  shaped-text rasterisation on desktop (kind-6 clusters are
-  counted, logged loudly once, and paint nothing — no
-  HarfBuzz/FreeType shell wired yet; ASCII SDF text is fully
-  rendered), IME/compose, clipboard, HiDPI scale reporting
-  beyond window-size scaling, macOS/Windows shells.
+- **Not yet (Linux):** Wayland surface (XWayland runs this
+  shell), shaped-text rasterisation on Linux (kind-6
+  clusters are counted, logged loudly once, and paint
+  nothing — no HarfBuzz/FreeType shell wired yet; ASCII SDF
+  text is fully rendered), IME/compose, clipboard, HiDPI
+  scale reporting beyond window-size scaling. The macOS
+  shell wires all of those (CoreText, NSPasteboard,
+  NSTextInputClient, backingScaleFactor) — proof levels in
+  `macos/README.md`. Windows shell is future roadmap.

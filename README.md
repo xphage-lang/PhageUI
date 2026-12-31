@@ -78,7 +78,8 @@ $XPHAGE build /tmp/widgets.xp src/aeoncorex/fusion/fusion.xp src/aeoncorex/fusio
   the same rendering abstraction (display list → RHI → backend);
   **WebGPU** joined the same seam (P2, `backends/webgpu/`) and a
   Linux desktop shell (`backends/desktop/`) presents through
-  Vulkan/X11; Metal / DirectX 12 join later.
+  Vulkan/X11 and a macOS shell through MoltenVK over a
+  `CAMetalLayer` (AppKit + CoreText); DirectX 12 joins later.
 - **Retained scene graph**, flat arena storage (node = integer id).
 - **SDF font atlas** (Inter Regular/Medium/SemiBold proportional
   UI text + mono code face, ASCII; per-glyph advance + kerning),
@@ -238,7 +239,12 @@ headless and deterministic:
   keyboard input, offscreen runner; Xvfb window capture
   pixel-identical to offscreen (labelled blit-fallback on
   SwiftShader, which has no Xlib surface; real-GPU swapchain
-  proof pending). Mac/Windows shells are future roadmap only.
+  proof pending). macOS desktop shell
+  (`backends/desktop/macos/`): AppKit + `CAMetalLayer` over
+  MoltenVK, CoreText shaped text, NSPasteboard clipboard,
+  NSTextInputClient IME, HiDPI, loud oracle fallback;
+  proof levels in its README (macOS CI job). Windows shell
+  is future roadmap only.
 - Kit controls (`kit/kit.xp`), composed from existing node kinds:
   card, accordion, select dropdown, anchored tooltip (placement
   flip + screen clamp; unanchored bottom-pill fallback), skeleton
@@ -292,7 +298,8 @@ Vulkan swapchain backend (`backends/vulkan/`,
 `FUSION_BACKEND=vulkan`, GLES3 loud fallback; host
 offscreen exact-pixel verified, on-device swapchain proof
 pending a phone run; WebGPU backend headless-verified,
-Metal still roadmap).
+macOS presents through MoltenVK over CAMetalLayer,
+a native Metal/MSL backend is still roadmap).
 Text: ASCII SDF glyphs (Inter proportional, kerning, real
 weight faces, mono code face) with wrap/ellipsis/clip, plus
 cluster-correct segmentation (Bangla conjuncts/vowel signs count
@@ -340,8 +347,10 @@ natively in the compiler; the Python prototype is a test oracle
 for the original vocabulary only. Remaining honest limits:
 Vulkan on-device swapchain proof, desktop swapchain proof
 on a real GPU (Linux/X11 shell exists; Xvfb window verified
-in labelled blit-fallback on SwiftShader), WebGPU
-rebuilt-wasm browser proof, Metal/D3D12 backends, own
+in labelled blit-fallback on SwiftShader; macOS shell
+exists over MoltenVK with a macOS CI job, interactive
+real-Mac proof pending), WebGPU
+rebuilt-wasm browser proof, D3D12 backend, own
 run-based text shaping
 (non-ASCII still shapes in the platform shell — HarfBuzz in the
 engine is P2, only when desktop/web needs it; measured metrics

@@ -11,8 +11,9 @@
 //
 // Two presentation modes share pipeline/descriptors/vertex
 // format: swapchain (Android VK_KHR_android_surface, desktop
-// Linux VK_KHR_xlib_surface; any VkSurfaceKHR works) and
-// offscreen image + readback (host exact-pixel test,
+// Linux VK_KHR_xlib_surface, desktop macOS
+// VK_EXT_metal_surface over MoltenVK; any VkSurfaceKHR
+// works) and offscreen image + readback (host exact-pixel test,
 // tests/vulkan/). Proof honesty: this code is compile-verified
 // for Android arm64/armv7/x86_64 and host-tested offscreen
 // when an ICD exists; on-device Android swapchain presentation
@@ -22,6 +23,7 @@
 
 #include <dlfcn.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include <map>
 #include <string>
@@ -81,9 +83,40 @@ class Renderer {
     ~Renderer() { shutdown(); }
 
     // ---- lifecycle -------------------------------------------------
+    // Instance extensions the loaded Vulkan library exposes,
+    // without creating an instance. Shells on portability
+    // platforms (macOS/MoltenVK) probe first and enable only
+    // what exists: VK_KHR_portability_enumeration +
+    // VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR are how
+    // the loader reveals MoltenVK's portability-subset device,
+    // and enabling an absent extension would fail instance
+    // creation outright. Returns false (last_error set) when
+    // no Vulkan library loads at all.
+    bool probe_instance_extensions(std::vector<std::string> *out) {
+        out->clear();
+        if (!load_library()) return false;
+        uint32_t count = 0;
+        VkResult r = vkEnumerateInstanceExtensionProperties_(
+            nullptr, &count, nullptr);
+        if (r != VK_SUCCESS)
+            return fail("vkEnumerateInstanceExtensionProperties", r);
+        std::vector<VkExtensionProperties> exts(count);
+        r = vkEnumerateInstanceExtensionProperties_(
+            nullptr, &count, exts.data());
+        if (r != VK_SUCCESS)
+            return fail("vkEnumerateInstanceExtensionProperties", r);
+        for (const VkExtensionProperties &e : exts)
+            out->push_back(e.extensionName);
+        return true;
+    }
+
     // instance_extensions: e.g. VK_KHR_surface +
     // VK_KHR_android_surface on Android; empty for offscreen.
-    bool init_instance(const std::vector<const char *> &instance_extensions) {
+    // flags: VkInstanceCreateFlags, e.g.
+    // VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR on
+    // macOS when VK_KHR_portability_enumeration was probed.
+    bool init_instance(const std::vector<const char *> &instance_extensions,
+                       VkInstanceCreateFlags flags = 0) {
         if (!load_library()) return false;
         VkApplicationInfo app{};
         app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
@@ -93,6 +126,7 @@ class Renderer {
         app.apiVersion = VK_API_VERSION_1_0;
         VkInstanceCreateInfo ci{};
         ci.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+        ci.flags = flags;
         ci.pApplicationInfo = &app;
         ci.enabledExtensionCount = (uint32_t)instance_extensions.size();
         ci.ppEnabledExtensionNames = instance_extensions.data();
@@ -107,6 +141,9 @@ class Renderer {
     // the queue must present to it and the device must expose
     // VK_KHR_swapchain; without one (offscreen) graphics only.
     bool init_device(VkSurfaceKHR surface) {
+        physical_ = VK_NULL_HANDLE;
+        queue_family_ = 0;
+        device_name.clear();
         uint32_t count = 0;
         VkResult r = vkEnumeratePhysicalDevices_(instance_, &count, nullptr);
         if (r != VK_SUCCESS) return fail("vkEnumeratePhysicalDevices", r);
@@ -154,15 +191,28 @@ class Renderer {
         qci.queueFamilyIndex = queue_family_;
         qci.queueCount = 1;
         qci.pQueuePriorities = &prio;
-        const char *exts[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+        // VK_KHR_portability_subset: a device that exposes it
+        // (MoltenVK on macOS) requires it enabled at device
+        // creation; a conformant device never exposes it, so
+        // enabling-when-present is correct on every platform.
+        // The name is a literal so this header needs no
+        // vulkan_beta.h guard define from the shell.
+        std::vector<const char *> exts;
+        if (surface != VK_NULL_HANDLE)
+            exts.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+        if (device_has_extension(physical_,
+                                 "VK_KHR_portability_subset")) {
+            exts.push_back("VK_KHR_portability_subset");
+            log("device exposes VK_KHR_portability_subset "
+                "(portability implementation, e.g. MoltenVK); "
+                "enabling it");
+        }
         VkDeviceCreateInfo dci{};
         dci.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
         dci.queueCreateInfoCount = 1;
         dci.pQueueCreateInfos = &qci;
-        if (surface != VK_NULL_HANDLE) {
-            dci.enabledExtensionCount = 1;
-            dci.ppEnabledExtensionNames = exts;
-        }
+        dci.enabledExtensionCount = (uint32_t)exts.size();
+        dci.ppEnabledExtensionNames = exts.data();
         r = vkCreateDevice_(physical_, &dci, nullptr, &device_);
         if (r != VK_SUCCESS) return fail("vkCreateDevice", r);
         if (!load_device_fns()) return false;
@@ -423,6 +473,13 @@ class Renderer {
             instance_ = VK_NULL_HANDLE;
         }
         if (lib_) { dlclose(lib_); lib_ = nullptr; }
+        physical_ = VK_NULL_HANDLE;
+        queue_family_ = 0;
+        queue_ = VK_NULL_HANDLE;
+        frame_index_ = 0;
+        swap_format_ = VK_FORMAT_UNDEFINED;
+        swap_extent_ = {0, 0};
+        device_name.clear();
     }
 #ifdef VK_USE_PLATFORM_ANDROID_KHR
     // VK_KHR_android_surface: ANativeWindow -> VkSurfaceKHR.
@@ -472,6 +529,34 @@ class Renderer {
         VkResult r = create_fn(instance_, &ci, nullptr, &surface);
         if (r != VK_SUCCESS) {
             fail("vkCreateXlibSurfaceKHR", r);
+            return VK_NULL_HANDLE;
+        }
+        return surface;
+    }
+#endif
+#ifdef VK_USE_PLATFORM_METAL_EXT
+    // VK_EXT_metal_surface: CAMetalLayer -> VkSurfaceKHR
+    // (desktop macOS shell, backends/desktop/macos/, over
+    // MoltenVK). Same dynamic-resolution contract as the
+    // Android/Xlib surfaces: VK_NULL_HANDLE + last_error on
+    // failure, never a crash, never a silent black window.
+    VkSurfaceKHR create_metal_surface(CAMetalLayer *layer) {
+        PFN_vkCreateMetalSurfaceEXT create_fn =
+            (PFN_vkCreateMetalSurfaceEXT)vkGetInstanceProcAddr_(
+                instance_, "vkCreateMetalSurfaceEXT");
+        if (!create_fn) {
+            fail_msg("vkCreateMetalSurfaceEXT missing "
+                     "(VK_EXT_metal_surface unsupported: no "
+                     "MoltenVK ICD?)");
+            return VK_NULL_HANDLE;
+        }
+        VkMetalSurfaceCreateInfoEXT ci{};
+        ci.sType = VK_STRUCTURE_TYPE_METAL_SURFACE_CREATE_INFO_EXT;
+        ci.pLayer = layer;
+        VkSurfaceKHR surface = VK_NULL_HANDLE;
+        VkResult r = create_fn(instance_, &ci, nullptr, &surface);
+        if (r != VK_SUCCESS) {
+            fail("vkCreateMetalSurfaceEXT", r);
             return VK_NULL_HANDLE;
         }
         return surface;
@@ -1080,12 +1165,45 @@ class Renderer {
 
     // ---- dynamic loading -------------------------------------------
     bool load_library() {
-        const char *names[] = {"libvulkan.so", "libvulkan.so.1"};
-        for (const char *n : names) {
-            lib_ = dlopen(n, RTLD_NOW | RTLD_LOCAL);
-            if (lib_) break;
+        if (lib_) return true;
+        // $FUSION_VULKAN_LIB wins (explicit ICD/loader path,
+        // e.g. a Vulkan SDK install); then the platform loader
+        // names. macOS has no system Vulkan: the loader or
+        // MoltenVK itself comes from the Vulkan SDK / Homebrew,
+        // whose lib dirs are not on dlopen's default search
+        // path, so the well-known absolute locations are tried
+        // by name. A bare libMoltenVK works without the loader
+        // (it is a complete Vulkan implementation); with the
+        // loader, portability enumeration reveals its device.
+        std::vector<std::string> names;
+        if (const char *env = getenv("FUSION_VULKAN_LIB"))
+            if (*env) names.push_back(env);
+        const char *candidates[] = {
+            "libvulkan.so", "libvulkan.so.1",
+            "libvulkan.1.dylib", "libvulkan.dylib",
+            "libMoltenVK.dylib",
+            "/opt/homebrew/lib/libvulkan.1.dylib",
+            "/usr/local/lib/libvulkan.1.dylib",
+            "/opt/homebrew/lib/libMoltenVK.dylib",
+            "/usr/local/lib/libMoltenVK.dylib",
+        };
+        for (const char *n : candidates) names.push_back(n);
+        std::string tried;
+        for (const std::string &n : names) {
+            lib_ = dlopen(n.c_str(), RTLD_NOW | RTLD_LOCAL);
+            if (lib_) {
+                log(("vulkan library: " + n).c_str());
+                break;
+            }
+            if (!tried.empty()) tried += ", ";
+            tried += n;
         }
-        if (!lib_) return fail_msg("libvulkan not loadable (dlopen failed)");
+        if (!lib_)
+            return fail_msg(
+                "no Vulkan library loadable (tried " + tried +
+                "); on macOS install MoltenVK + the Vulkan "
+                "loader (brew install molten-vk vulkan-loader) "
+                "or set FUSION_VULKAN_LIB");
         vkGetInstanceProcAddr_ = (PFN_vkGetInstanceProcAddr)
             dlsym(lib_, "vkGetInstanceProcAddr");
         if (!vkGetInstanceProcAddr_)

@@ -7,6 +7,49 @@ and web apps.
 
 ## [Unreleased]
 
+### Added (macOS desktop shell, 2026-12-31)
+
+- macOS shell (`backends/desktop/macos/`): AppKit window
+  layer-backed by a `CAMetalLayer`, presented through
+  MoltenVK (`VK_EXT_metal_surface`, portability enumeration
+  + subset) over the shared Vulkan core and portable DL
+  vertex builder. Swapchain in device pixels
+  (`backingScaleFactor` HiDPI), recreated on resize /
+  backing change / out-of-date. Modular Objective-C++
+  (`shell.mm.inc` + text-atlas / shell-state / view / app
+  modules), appended to the generated engine TU like the
+  Android/Linux shells; no widget logic outside XPhage.
+- CoreText shaped text (DL kind 6) into the packed
+  premultiplied RGBA atlas (Android contract, colour emoji
+  kept), batched metrics via `fusion_text_metrics_provide`,
+  registered asset fonts via CoreText font descriptors
+  with loud system-font fallback.
+- Input parity with the Linux shell (mouse, precise/line
+  wheel, `FUSION_KEY_*`/ASCII/control mapping, Cmd chords),
+  `NSPasteboard` clipboard through the `fusion_clipboard_*`
+  hook contract, and `NSTextInputClient` IME through
+  `fusion_ime_*` (marked-text preedit, commit, ranges,
+  candidate-window anchor).
+- Loud fallback: no MoltenVK / metal surface / present
+  queue logs the named error and blits the software-oracle
+  frame, labelled `mode=oracle-fallback`;
+  `--require-vulkan` makes it a hard failure for CI.
+  Modes: window, `--frames`, `--capture` (offscreen
+  readback, labelled), `--offscreen`, `--text-test`
+  (CoreText Bengali/emoji proof, no GPU).
+- Shared Vulkan core: instance-extension probing,
+  portability-enumeration instance flags,
+  `VK_KHR_portability_subset` device enablement,
+  `VK_EXT_metal_surface` surface creation, macOS
+  loader/MoltenVK dlopen search (`$FUSION_VULKAN_LIB`
+  override), and clean re-init after shutdown.
+- CI gains a `macos-shell` job (macOS runner): real-SDK
+  compile, Homebrew MoltenVK, `--text-test`, pixel-checked
+  `--offscreen`, and 30 `--require-vulkan` window frames
+  with capture matching offscreen. Proof levels and honest
+  limits in `backends/desktop/macos/README.md`. No Fusion
+  release (hold stands).
+
 ### Added (semantics, actions, editor core, anchored tooltip, .xui kit, 2026-12-31)
 
 - Semantics tree (`src/aeoncorex/fusion/semantics/semantics.xp`):
