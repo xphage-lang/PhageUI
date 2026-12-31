@@ -139,8 +139,10 @@ headless and deterministic:
   scroll/drag -- tap activation cancels and the lazy list /
   `Scroll` container scrolls instead, so scrolling never fires
   the option under the finger; platform cancel never activates.
-- `strand` tween animation (alpha/offset, linear/ease-out/
-  ease-in-out) on an injected deterministic clock.
+- `strand` tween animation (alpha/offset/scale/rotate,
+  linear/ease-in/ease-out/ease-in-out/back/bounce, delay/
+  repeat/yoyo, keyframes, fade/slide/pop/drop/heartbeat/
+  stagger presets) on an injected deterministic clock.
 - Software rasteriser framebuffer: rounded rects, alpha blending,
   focus ring; PPM (P6) and PNG (stored-deflate, pure XPhage)
   screenshot output.
@@ -281,7 +283,7 @@ headless and deterministic:
   scale, RTL, and dark/light/high-contrast themes, gated on the
   layout audit, viewport bounds assertions and theme contrast
   (text >= 4.5, muted >= 3.0) with per-case failure reports.
-- 902/902 unit + 57/57 flux assertions, `.xui` compile+run
+- 947/947 unit + 57/57 flux assertions, `.xui` compile+run
   (including `examples/kit.xui`), and byte-exact golden PPM/PNG +
   golden-matrix comparison (`tests/run_tests.sh`), built and run
   with the latest compiler (v0.3.4).
