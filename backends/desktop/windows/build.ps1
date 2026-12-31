@@ -12,8 +12,9 @@
 # MinGW-w64 g++ on PATH (MSYS2 mingw64, or choco install
 # mingw), the XPhage compiler ($env:XPHAGE, else xphage on
 # PATH), its xprt runtime ($env:XPHAGE_REPO / $env:XPHAGE_HOME
-# / ~\.xphage toolchains; xprt.c preferred, the installed
-# toolchain's libxprt.a accepted), and Vulkan headers
+# / ~\.xphage toolchains; when only the installed
+# toolchain's MSVC-ABI libxprt.a exists, the matching
+# release xprt.c is downloaded), and Vulkan headers
 # (headers only: vulkan-1.dll is LoadLibrary()ed at
 # runtime). Header search: $env:VULKAN_SDK\Include, else
 # $env:VULKAN_HEADERS.
@@ -38,7 +39,11 @@ if (-not $Gxx) {
     throw "windows build: MinGW-w64 g++ not found (MSYS2 mingw64 or choco install mingw; MSVC cannot compile the generated TU's GNU __asm__ aliases)"
 }
 
-# xprt runtime: source preferred, installed archive accepted.
+# xprt runtime source. The installed Windows toolchain
+# ships libxprt.a only, but that archive is MSVC-ABI
+# (stat64i32) and does not link under MinGW -- so when no
+# xprt.c is on disk, the matching release's xprt.c/xprt.h
+# are downloaded from the XPhage repo (below).
 $Xprt = $null
 $candidates = @()
 if ($env:XPHAGE_REPO) {
@@ -46,24 +51,18 @@ if ($env:XPHAGE_REPO) {
 }
 if ($env:XPHAGE_HOME) {
     $candidates += (Join-Path $env:XPHAGE_HOME "xprt\xprt.c")
-    $candidates += (Join-Path $env:XPHAGE_HOME "xprt\libxprt.a")
 }
 $candidates += Get-ChildItem "$HOME\.xphage\toolchains\*\xprt\xprt.c" `
     -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
 $candidates += Get-ChildItem "$HOME\.xphage\toolchains\*\src\xprt\xprt.c" `
-    -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
-$candidates += Get-ChildItem "$HOME\.xphage\toolchains\*\xprt\libxprt.a" `
-    -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
-$candidates += Get-ChildItem "$HOME\.xphage\toolchains\*\src\xprt\libxprt.a" `
     -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
 $binDir = Split-Path -Parent (Get-Command $Bin).Source
 $candidates += (Join-Path $binDir "..\xprt\xprt.c")
 foreach ($cand in $candidates) {
     if ($cand -and (Test-Path $cand)) { $Xprt = $cand; break }
 }
-if (-not $Xprt) {
-    throw "windows build: no xprt.c or libxprt.a found (looked under `$env:XPHAGE_REPO, `$env:XPHAGE_HOME, ~\.xphage\toolchains and next to the compiler)"
-}
+# $Xprt may stay $null here: the download fallback inside
+# the work-dir block below fetches the matching source.
 
 # Vulkan headers (compile-time only).
 $VkInc = $null
@@ -119,6 +118,18 @@ try {
     Set-Content -Path $tu -Value ($gen + "`n" + $shell) `
         -Encoding utf8
 
+    if (-not $Xprt) {
+        $ver = "0.3.4"
+        $verOut = & $Bin --version 2>$null | Select-Object -First 1
+        if ($verOut -match "v(\d+\.\d+\.\d+)") { $ver = $Matches[1] }
+        Write-Host "windows build: no xprt.c on disk; downloading xprt source v$ver from xphage-lang/XPhage"
+        foreach ($file in @("xprt.c", "xprt.h")) {
+            Invoke-WebRequest -UseBasicParsing `
+                -Uri "https://raw.githubusercontent.com/xphage-lang/XPhage/v$ver/xprt/$file" `
+                -OutFile (Join-Path $Work $file)
+        }
+        $Xprt = Join-Path $Work "xprt.c"
+    }
     $xprtObj = $Xprt
     if ($Xprt.EndsWith(".c")) {
         $gcc = $Gxx -replace "g\+\+$", "gcc"
