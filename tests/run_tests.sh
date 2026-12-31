@@ -98,6 +98,11 @@ elif command -v node >/dev/null; then
     node "$ROOT/tests/webgpu/test_webgpu.mjs"
     if command -v python3 >/dev/null; then
         python3 "$ROOT/tests/webgpu/run_headless.py"
+        # Rebuilt-wasm demo end to end: WebGPU DL path live in
+        # the browser, pointer/keyboard/IME/clipboard/metrics.
+        # DEMO-SKIP is named when no browser/adapter exists.
+        python3 "$ROOT/tests/webgpu/run_demo.py" \
+            --screenshot-dir "$WORK/fusion-web-shots"
     fi
 else
     echo "webgpu skip  node unavailable on this host"

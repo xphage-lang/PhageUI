@@ -8,6 +8,21 @@
 //                 (WebGPU display-list path)
 //   web_pointer() forwards pointer events, drains emit/absorb
 //                 actions, re-renders both frame forms
+//   web_key()     forwards one fusion_key code (keyboard)
+//   web_ime_*()   browser IME composition (hidden textarea in
+//                 index.html drives begin/update/commit/cancel
+//                 and whole-text sync, the Android bridge shape)
+//   web_clipboard_sync()  system clipboard -> engine (no echo)
+//   web_metrics_provide() browser Canvas2D measure answer for
+//                 one metrics-queue request (docs/dl-spec.md)
+//   web_state()   writes state.txt + metrics_req.txt for the JS
+//                 shell (focus, field text/caret, clipboard
+//                 seq+text, drained hooks, pending measures)
+// Strings cross the JS boundary as bytes: the shell pushes
+// UTF-8 into inbuf with web_text_push (one exported int pulse
+// per byte, no pointer ABI assumptions), then calls the
+// consuming pulse; engine strings return hex-encoded in
+// state.txt, the same encoding frame.dl uses for clusters.
 // The JS shell (index.html) runs the .wasm with a minimal WASI
 // shim whose in-memory filesystem holds those files. With
 // ?backend=webgpu (the default attempt) it draws frame.dl on a
@@ -18,6 +33,7 @@
 // with a .wasm built before web_render_dl existed: the JS
 // checks for the export and falls back loudly, never silently.
 flux app: Fusion = fusion_new(420, 760)
+flux inbuf: str = ""
 
 pulse web_render() -> int {
     fusion_render(app, fusion_color("#12121E"))
@@ -137,6 +153,8 @@ pulse web_render_dl() -> int {
         out += f"{app.dl_kind[i]} {app.dl_x[i]} {app.dl_y[i]} {app.dl_w[i]} {app.dl_h[i]} {app.dl_radius[i]} {app.dl_color[i]} {app.dl_color2[i]} {app.dl_alpha[i]} {app.dl_seed[i]} {app.dl_clip_x[i]} {app.dl_clip_y[i]} {app.dl_clip_w[i]} {app.dl_clip_h[i]} {web_micro(app.dl_ma[i])} {web_micro(app.dl_mb[i])} {web_micro(app.dl_mc[i])} {web_micro(app.dl_md[i])} {web_micro(app.dl_mtx[i])} {web_micro(app.dl_mty[i])} {web_hex(app.dl_text[i])}\n"
         i += 1
     }
+    atom req = web_write_metrics_req()
+    if req == 0 { beam "Fusion web demo: metrics_req write failed" }
     atom ok = fusion_write_file("frame.dl", out)
     atom images = web_write_images()
     if ok == 0 { return 0 }
@@ -158,6 +176,8 @@ pulse web_pointer(px: int, py: int, kind: int) -> int {
     atom png = web_render()
     atom dl = web_render_dl()
     if dl == 0 { beam "Fusion web demo: DL write failed (software frame only)" }
+    atom st = web_state()
+    if st == 0 { beam "Fusion web demo: state write failed" }
     return png
 }
 
@@ -167,7 +187,156 @@ pulse main() -> int {
     atom png = web_render()
     atom dl = web_render_dl()
     atom atlas = web_write_atlas()
-    beam f"Fusion web demo: root={root} png={png} dl_cmds={dl} atlas={atlas}"
+    atom st = web_state()
+    beam f"Fusion web demo: root={root} png={png} dl_cmds={dl} atlas={atlas} state={st}"
     if png == 0 { return 1 }
     return 0
+}
+
+// ============================================================
+// Browser input bridge (keyboard / IME / clipboard / metrics).
+// Every pulse re-renders both frame forms and rewrites
+// state.txt, except web_text_* (byte staging) and
+// web_metrics_provide (the shell batches answers, then calls
+// web_render + web_render_dl + web_state once).
+// ============================================================
+
+pulse web_text_clear() -> int {
+    inbuf = ""
+    return 0
+}
+
+pulse web_text_push(b: int) -> int {
+    inbuf += fusion_byte_str(b)
+    return inbuf.len()
+}
+
+pulse web_drain_events() {
+    shadow ev = fusion_poll_event(app)
+    while ev != -1 {
+        absorb_event(app, ev)
+        ev = fusion_poll_event(app)
+    }
+}
+
+pulse web_after_input() -> int {
+    web_drain_events()
+    atom png = web_render()
+    atom dl = web_render_dl()
+    if dl == 0 { beam "Fusion web demo: DL write failed (software frame only)" }
+    atom st = web_state()
+    if st == 0 { beam "Fusion web demo: state write failed" }
+    return png
+}
+
+// One fusion_key code (core.xp FUSION_KEY_* / printable ASCII /
+// Ctrl chords). The shell maps KeyboardEvent.key onto these.
+pulse web_key(code: int) -> int {
+    atom handled = fusion_key(app, code)
+    atom png = web_after_input()
+    if png == 0 { return 0 }
+    return handled
+}
+
+pulse web_ime_begin() -> int {
+    atom ok = fusion_ime_begin(app)
+    atom png = web_after_input()
+    if png == 0 { return 0 }
+    return ok
+}
+
+// Preedit text is staged in inbuf (compositionupdate data).
+pulse web_ime_update() -> int {
+    fusion_ime_update(app, inbuf)
+    inbuf = ""
+    return web_after_input()
+}
+
+// Committed text is staged in inbuf (compositionend data, or
+// an insertText input event with no composition).
+pulse web_ime_commit() -> int {
+    atom ok = fusion_ime_commit(app, inbuf)
+    inbuf = ""
+    atom png = web_after_input()
+    if png == 0 { return 0 }
+    return ok
+}
+
+pulse web_ime_cancel() -> int {
+    fusion_ime_cancel(app)
+    inbuf = ""
+    return web_after_input()
+}
+
+// Whole-text sync (autocorrect / dictation / textarea edit the
+// shell could not decompose): inbuf holds the full field text,
+// caret is a UTF-8 byte offset into it.
+pulse web_ime_set_text(caret: int) -> int {
+    atom ok = fusion_ime_set_text(app, inbuf, caret)
+    inbuf = ""
+    atom png = web_after_input()
+    if png == 0 { return 0 }
+    return ok
+}
+
+// System clipboard text staged in inbuf -> engine copy, without
+// queueing a hook back (fusion_clipboard_sync contract), so a
+// following Ctrl+V key pastes exactly what the browser held.
+pulse web_clipboard_sync() -> int {
+    fusion_clipboard_sync(app, inbuf)
+    inbuf = ""
+    return web_state()
+}
+
+// One Canvas2D measure answer. Cluster text is staged in
+// inbuf; milli/weight/family/font echo the metrics_req.txt
+// line; advance/ascent/descent are logical milli-px.
+pulse web_metrics_provide(milli: int, weight: int, family: int, font_id: int, adv: int, ascent: int, descent: int) -> int {
+    fusion_text_metrics_provide(app, inbuf, milli, weight, family, font_id, adv, ascent, descent)
+    inbuf = ""
+    return fusion_text_metrics_pending(app)
+}
+
+// Pending measure requests for the shell, one per line:
+//   milli weight family font_id cluster_hex
+// Written after every DL render (paint enqueues misses).
+pulse web_write_metrics_req() -> int {
+    shadow out = ""
+    shadow i = 0
+    while i < app.tm_req_text.len() {
+        out += f"{app.tm_req_milli[i]} {app.tm_req_weight[i]} {app.tm_req_family[i]} {app.tm_req_font[i]} {web_hex(app.tm_req_text[i])}\n"
+        i += 1
+    }
+    return fusion_write_file("metrics_req.txt", out)
+}
+
+// Shell-visible engine state, key=value lines; strings hex.
+// Hooks are drained here: clipboard:<text> (seq also given,
+// the shell writes the system clipboard once per seq change)
+// and clipboard-paste (toolbar paste request) reach the shell
+// exactly once, in order, as hook_hex lines.
+pulse web_state() -> int {
+    shadow focus_kind = -1
+    shadow fx = 0
+    shadow fy = 0
+    shadow fw = 0
+    shadow fh = 0
+    if app.focus >= 0 {
+        focus_kind = app.kind[app.focus]
+        fx = app.x[app.focus]
+        fy = app.y[app.focus]
+        fw = app.w[app.focus]
+        fh = app.h[app.focus]
+    }
+    shadow out = f"focus={app.focus}\nfocus_kind={focus_kind}\nfocus_x={fx}\nfocus_y={fy}\nfocus_w={fw}\nfocus_h={fh}\n"
+    out += f"ime_active={app.ime_active}\nime_text_hex={web_hex(fusion_ime_text(app))}\nime_caret={fusion_ime_caret(app)}\n"
+    out += f"clipboard_seq={fusion_clipboard_seq(app)}\nclipboard_hex={web_hex(fusion_clipboard_get(app))}\n"
+    out += f"nodes={app.kind.len()} first_child={app.first_child.len()} next_sibling={app.next_sibling.len()} root={app.root}\n"
+    out += f"metrics_pending={fusion_text_metrics_pending(app)}\nmetrics_cached={fusion_text_metrics_count(app)}\n"
+    shadow hook = fusion_poll_hook(app)
+    while hook.len() > 0 {
+        out += f"hook_hex={web_hex(hook)}\n"
+        hook = fusion_poll_hook(app)
+    }
+    return fusion_write_file("state.txt", out)
 }

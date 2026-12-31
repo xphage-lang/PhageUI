@@ -198,6 +198,12 @@ export class FusionWebGpu {
     this.textShelf = { x: 0, y: 0, rowH: 0 };
     this.stats = { frames: 0, commands: 0, textRasterised: 0,
                    textCacheHits: 0, atlasEvictions: 0 };
+    this.lastError = null;
+    this.lostInfo = null;
+    if (device.lost) device.lost.then((info) => {
+      this.lostInfo = `${info.reason}: ${info.message}`;
+      console.error('Fusion WebGPU device lost:', this.lostInfo);
+    });
     device.addEventListener('uncapturederror', (e) => {
       console.error('Fusion WebGPU uncaptured error:', e.error.message);
       this.lastError = e.error.message;
@@ -217,6 +223,11 @@ export class FusionWebGpu {
     const device = await adapter.requestDevice();
     const renderer = new FusionWebGpu(device, wgslText);
     await renderer.init();
+    // Keep the adapter alive for the renderer's lifetime:
+    // dropping it let headless Chromium destroy the device
+    // right after boot (lost reason "destroyed", frames
+    // silently no-opped, canvas presented blank).
+    renderer.adapter = adapter;
     renderer.adapterInfo = adapter.info || null;
     return renderer;
   }
@@ -405,11 +416,34 @@ export class FusionWebGpu {
     ctx.textBaseline = 'alphabetic';
     // Baseline 13/16 em below the line top (engine line box).
     ctx.fillText(command.text, pad, pad + 13 * (style.milli / 1000) * scale);
-    this.device.queue.copyExternalImageToTexture(
-      { source: canvas },
-      { texture: this.textTexture, origin: [spot.x, spot.y],
-        premultipliedAlpha: true },
-      [w, h]);
+    // Upload via getImageData + writeTexture, NOT
+    // copyExternalImageToTexture: on headless Chromium +
+    // SwiftShader the external-image copy fails ("Failed to
+    // copy content from external image") for cluster canvases
+    // after the first, which dropped the whole demo to the
+    // software fallback mid-typing (measured 2026-12-31).
+    // Canvas2D pixels are unpremultiplied; the atlas contract
+    // is premultiplied RGBA (Android shell), so premultiply
+    // here -- clusters are cached, this runs once per cluster.
+    const img = ctx.getImageData(0, 0, w, h);
+    const pixels = img.data;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const a = pixels[i + 3];
+      if (a !== 255) {
+        pixels[i] = (pixels[i] * a) / 255;
+        pixels[i + 1] = (pixels[i + 1] * a) / 255;
+        pixels[i + 2] = (pixels[i + 2] * a) / 255;
+      }
+    }
+    try {
+      this.device.queue.writeTexture(
+        { texture: this.textTexture, origin: [spot.x, spot.y] },
+        pixels, { bytesPerRow: w * 4 }, [w, h]);
+    } catch (e) {
+      throw new FusionWebGpuError(
+        `shaped cluster upload failed (${w}x${h} at ${spot.x},${spot.y} ` +
+        `scale=${scale} seed=${command.seed}): ${e.message}`);
+    }
     this.stats.textRasterised++;
     return { x: spot.x, y: spot.y, w, h, pad };
   }

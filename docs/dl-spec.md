@@ -56,8 +56,9 @@ script-aware fallback before that.
 
 ## Text-run metrics contract (P0-3)
 
-Shells that shape text (Android Paint/HarfBuzz) answer batched
-measure requests:
+Shells that shape text (Android Paint/HarfBuzz; web Canvas2D
+via `metrics_req.txt` + `web_metrics_provide` in the demo
+shell) answer batched measure requests:
 
 1. Engine paint of an unmeasured shaped cluster enqueues one
    deduped request keyed (cluster, milli, weight, family,

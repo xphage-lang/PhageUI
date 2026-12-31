@@ -7,6 +7,40 @@ and web apps.
 
 ## [Unreleased]
 
+### Added (Fusion web backend complete: rebuilt wasm, IME, clipboard, metrics, 2026-12-31)
+
+- Rebuilt `examples/web/fusion_web.wasm` (1.17 MB stripped)
+  with the current engine and the full shell bridge exported
+  (`web_pointer/key/ime_*/clipboard_sync/metrics_provide/
+  state`): the WebGPU display-list path is now live in the
+  browser instead of falling back on a stale module. Built
+  via the XPhage transpiler backend + wasi-sdk clang++
+  (`FUSION_WEB_TRANSPILER=1` in `build.sh`, reactor boot) —
+  the LLVM backend's forced-O2 wasm pipeline OOMs on the
+  full engine on a 6 GiB host (measured), so the LLVM path
+  stays the documented default for larger hosts and is not
+  claimed here.
+- Browser keyboard + IME: hidden textarea anchored over the
+  focused field drives `fusion_ime_begin/update/commit/
+  cancel/set_text`; editing keys and Ctrl chords map to
+  `fusion_key`. Clipboard both ways (engine seq -> system
+  write; paste sync -> Ctrl+V) with named permission-denial
+  fallback. Canvas2D text-metrics feedback wired through
+  the dl-spec queue contract (`metrics_req.txt` drain +
+  `web_metrics_provide` + re-render).
+- WebGPU shell hardening from the proof run: shaped-cluster
+  upload via `getImageData` + `writeTexture` (premultiplied
+  by hand) after `copyExternalImageToTexture` failed on
+  headless Chromium/SwiftShader; device-lost is named and
+  falls back loudly instead of silently no-opping; adapter
+  retained for the renderer lifetime.
+- Proof: `tests/webgpu/run_demo.py --require` (14 checks,
+  wired into `tests/run_tests.sh`) drives the real demo in
+  Chromium (SwiftShader Vulkan, headed under Xvfb): WebGPU
+  DL live (204 commands), tap-focus, keyboard + Bangla IME
+  commit, metrics cache 2/0, system clipboard round-trip,
+  offscreen frame readback. Real-GPU browser presentation
+  remains unproven (SwiftShader is software WebGPU).
 ### Added (macOS desktop shell, 2026-12-31)
 
 - macOS shell (`backends/desktop/macos/`): AppKit window

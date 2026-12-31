@@ -69,19 +69,30 @@ them against these canonical files.
   `--enable-unsafe-webgpu --use-angle=swiftshader`):
   synthetic scene with every kind 0–6 rendered offscreen and
   read back exact-pixel (rect/glyph/image/shadow/gradient/
-  fade; shaped Bangla+emoji cluster ink present), plus with
-  `--real` the real widgets DL (204 commands) rendered from
-  the engine-generated `frame.dl`+`atlas.bin` — 1874
-  distinct colours, matching the desktop Vulkan offscreen
-  render of the same scene.
-- **Not yet proven:** the rebuilt `fusion_web.wasm` running
-  this path in a real browser (this host's LLVM compiler
-  build predates `.xui` lowering and no wasi-sdk is present,
-  so the wasm could not be rebuilt here; the DL export code
-  is verified natively and the page's fallback on the stale
-  wasm is explicit), real-GPU browser presentation, browser
-  IME for text input, and engine text-metrics provision from
-  the browser shaper (clusters rasterise at the engine
-  advance; measured-advance feedback is not wired on web
-  yet). No Fusion release is implied — the release hold
-  stands.
+  fade; shaped Bangla+emoji cluster ink present).
+- **Rebuilt wasm in the real demo page**
+  (`tests/webgpu/run_demo.py --require`, 14 checks, passing
+  2026-12-31): the committed `fusion_web.wasm` (transpiler
+  path — the LLVM O2 wasm pipeline OOMs on the full engine
+  on a 6 GiB host; see `examples/web/README.md`) boots onto
+  this WebGPU DL path (204 commands, status line names it,
+  device alive), pointer tap focuses a text field, keyboard
+  + IME composition type ASCII and Bangla, Canvas2D metrics
+  answers land in the engine cache (queue contract wired,
+  2 cached / 0 pending), Ctrl+C reaches the system
+  clipboard, paste syncs back, and the offscreen readback
+  frame shows the full scene (1062 sampled distinct
+  colours). Shaped-cluster upload uses
+  `getImageData` + `writeTexture` (premultiplied by hand):
+  `copyExternalImageToTexture` failed on headless Chromium
+  + SwiftShader after the first cluster and dropped the
+  demo to software mid-typing (measured).
+- **Not yet proven:** real-GPU browser presentation
+  (SwiftShader is software WebGPU; headed-under-Xvfb Vulkan
+  SwiftShader presented and survived, headless/ANGLE
+  presentation destroys the device on this host and the
+  page now names that and falls back loudly instead of
+  claiming WebGPU), an LLVM-backend-built module on this
+  host (memory), and registered asset fonts on web
+  (system fallback, named in the page). No Fusion release
+  is implied — the release hold stands.

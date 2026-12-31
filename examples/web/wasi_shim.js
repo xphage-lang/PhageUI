@@ -1,6 +1,7 @@
 // wasi_shim.js -- minimal WASI preview1 host for the Fusion web
 // demo. Implements exactly the imports the module uses (args,
-// fd_*, path_open, proc_exit) over an in-memory filesystem with
+// environ_* (empty environment), fd_*, path_open, proc_exit)
+// over an in-memory filesystem with
 // one preopened directory "." — enough for the engine to write
 // frame.png and for stdout to reach the console. Not a general
 // WASI implementation: unknown paths/fds report honest errno
@@ -64,6 +65,12 @@ function makeWasiShim(log) {
       bytes().set(new TextEncoder().encode('fusion_web\0'), argvBufPtr);
       return 0;
     },
+    environ_sizes_get(countPtr, bufSizePtr) {
+      mem().setUint32(countPtr, 0, true);
+      mem().setUint32(bufSizePtr, 0, true);
+      return 0;
+    },
+    environ_get() { return 0; }, // empty environment, sizes say so
     fd_close(fd) {
       if (fd >= 4) fds.delete(fd);
       return 0;

@@ -9,10 +9,21 @@
          font-family: system-ui, sans-serif; text-align: center; }
   h1 { font-size: 1.1rem; font-weight: 600; margin: 1rem 0 0.25rem; }
   p  { color: #9a9ab0; font-size: 0.85rem; margin: 0 1rem 1rem; }
-  #screen, #gpu { width: min(420px, 100vw); height: auto; display: block;
-            margin: 0 auto; touch-action: none; cursor: pointer;
+  #stage { position: relative; width: min(420px, 100vw);
+           margin: 0 auto; }
+  #screen, #gpu { width: 100%; height: auto; display: block;
+            touch-action: none; cursor: pointer;
             -webkit-tap-highlight-color: transparent; }
   #gpu { display: none; }
+  /* The browser IME anchor: a real textarea the platform
+     input method composes into, positioned over the focused
+     Fusion text field so the candidate window lands there.
+     Invisible (the engine paints text + preedit), but never
+     display:none -- IMEs refuse hidden editors. */
+  #ime { position: absolute; opacity: 0.01; color: transparent;
+         caret-color: transparent; background: transparent;
+         border: 0; padding: 0; margin: 0; resize: none;
+         font-size: 16px; pointer-events: none; z-index: 2; }
   #status { color: #9a9ab0; font-size: 0.8rem; margin: 0.75rem 1rem 2rem;
             white-space: pre-wrap; }
   a { color: #8ab4ff; }
@@ -21,12 +32,17 @@
 <body>
 <h1>Fusion UI in your browser</h1>
 <p>Declarative <code>widgets.xui</code> + the Fusion engine, compiled by
-   XPhage to WebAssembly. Tap the + / − buttons, toggle, slider —
-   flux re-renders bound views, no JavaScript UI code.<br>
+   XPhage to WebAssembly. Tap the + / − buttons, toggle, slider, or a
+   text field and type (browser IME included) — flux re-renders bound
+   views, no JavaScript UI code.<br>
    Backend: <a href="?backend=webgpu">WebGPU display list</a> ·
    <a href="?backend=software">software rasteriser (PNG)</a></p>
-<img id="screen" alt="Fusion widgets screen" width="420" height="760">
-<canvas id="gpu" width="420" height="760"></canvas>
+<div id="stage">
+  <img id="screen" alt="Fusion widgets screen" width="420" height="760">
+  <canvas id="gpu" width="420" height="760"></canvas>
+  <textarea id="ime" rows="1" autocomplete="off" autocapitalize="off"
+            spellcheck="false" aria-label="Fusion text input"></textarea>
+</div>
 <div id="status">loading fusion_web.wasm…</div>
 <script src="wasi_shim.js"></script>
 <script type="module">
@@ -35,12 +51,176 @@ import { FusionWebGpu, parseDl } from './fusion_webgpu.js';
 const status = document.getElementById('status');
 const img = document.getElementById('screen');
 const canvas = document.getElementById('gpu');
+const ime = document.getElementById('ime');
 const wanted = new URLSearchParams(location.search).get('backend') || 'webgpu';
+const TEXT_FIELD = 7; // FUSION_TEXT_FIELD (core.xp)
 let instance = null;
 let shim = null;
 let frameUrl = null;
 let gpu = null;          // FusionWebGpu when the DL path is live
 let gpuReason = '';      // why not, shown in the status line
+let state = null;        // last parsed state.txt
+let lastClipboardSeq = 0;
+let composing = false;
+let statusNote = '';     // loud fallback notes (clipboard etc.)
+
+const dec = new TextDecoder();
+const enc = new TextEncoder();
+
+function hexDecode(hex) {
+  if (!hex || hex === '-') return '';
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i++)
+    bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
+  return dec.decode(bytes);
+}
+
+// UTF-8 byte offset -> UTF-16 index (textarea selection units).
+function byteToUtf16(text, byteOffset) {
+  return dec.decode(enc.encode(text).subarray(0, byteOffset)).length;
+}
+function utf16ToByte(text, index) {
+  return enc.encode(text.slice(0, index)).length;
+}
+
+function readState() {
+  const raw = shim.readFile('state.txt');
+  if (!raw) return null;
+  const out = { hooks: [] };
+  for (const line of dec.decode(raw).split('\n')) {
+    const i = line.indexOf('=');
+    if (i < 0) continue;
+    const k = line.slice(0, i), v = line.slice(i + 1);
+    if (k === 'hook_hex') out.hooks.push(hexDecode(v));
+    else out[k] = v;
+  }
+  out.focus = Number(out.focus);
+  out.focus_kind = Number(out.focus_kind);
+  out.ime_text = hexDecode(out.ime_text_hex);
+  out.ime_caret = Number(out.ime_caret);
+  out.clipboard_seq = Number(out.clipboard_seq);
+  out.clipboard = hexDecode(out.clipboard_hex);
+  out.metrics_pending = Number(out.metrics_pending);
+  out.metrics_cached = Number(out.metrics_cached);
+  return out;
+}
+
+// Stage a JS string into the engine byte buffer (web_text_push
+// per UTF-8 byte; the consuming pulse reads it as inbuf).
+function pushText(text) {
+  instance.exports.web_text_clear();
+  for (const b of enc.encode(text))
+    instance.exports.web_text_push(BigInt(b));
+}
+
+// ---- text metrics (docs/dl-spec.md queue contract) ----
+// The engine enqueues shaped-cluster measure requests during
+// paint (metrics_req.txt); the browser text stack measures
+// with Canvas2D -- the same font string fusion_webgpu.js
+// rasterises with, so measured advance and painted glyphs
+// agree -- and answers web_metrics_provide. One re-render
+// then lays out with measured geometry; loop until the queue
+// drains (new clusters can appear after re-wrap), capped.
+const measureCtx = document.createElement('canvas').getContext('2d');
+let fontIdNoteShown = false;
+function drainMetrics() {
+  if (!instance.exports.web_metrics_provide) return 0;
+  let total = 0;
+  for (let round = 0; round < 4; round++) {
+    const raw = shim.readFile('metrics_req.txt');
+    if (!raw) break;
+    const lines = dec.decode(raw).split('\n').filter(l => l.trim());
+    if (!lines.length) break;
+    for (const line of lines) {
+      const [milli, weight, family, fontId, hex] = line.trim().split(/\s+/);
+      const cluster = hexDecode(hex);
+      const px = 16 * (Number(milli) / 1000);
+      const fam = Number(family) === 1
+        ? 'ui-monospace, monospace' : 'system-ui, sans-serif';
+      measureCtx.font = `${weight} ${px}px ${fam}`;
+      const m = measureCtx.measureText(cluster);
+      const ascent = m.fontBoundingBoxAscent ?? m.actualBoundingBoxAscent ?? px * 0.8;
+      const descent = m.fontBoundingBoxDescent ?? m.actualBoundingBoxDescent ?? px * 0.2;
+      if (Number(fontId) > 0 && !fontIdNoteShown) {
+        fontIdNoteShown = true;
+        statusNote = 'registered asset font measured with system fallback (FontFace loading not wired)';
+      }
+      pushText(cluster);
+      instance.exports.web_metrics_provide(
+        BigInt(milli), BigInt(weight), BigInt(family), BigInt(fontId),
+        BigInt(Math.round(m.width * 1000)),
+        BigInt(Math.round(ascent * 1000)),
+        BigInt(Math.round(descent * 1000)));
+      total++;
+    }
+    // Re-render once per round so layout uses measured advances.
+    instance.exports.web_render();
+    instance.exports.web_render_dl();
+    instance.exports.web_state();
+  }
+  return total;
+}
+
+// ---- clipboard (engine <-> system, loud on denial) ----
+async function writeSystemClipboard(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (e) {
+    statusNote = `clipboard write denied (${e.name}); text kept in engine only`;
+    showFrame();
+  }
+}
+async function pasteFromSystemClipboard() {
+  try {
+    const text = await navigator.clipboard.readText();
+    pushText(text);
+    instance.exports.web_clipboard_sync();
+    instance.exports.web_key(22n); // Ctrl+V
+    afterEngine();
+  } catch (e) {
+    statusNote = `clipboard read denied (${e.name}); use Ctrl+V in the field`;
+    showFrame();
+  }
+}
+
+// After every engine pulse: metrics, state, clipboard, hooks,
+// IME focus sync, frame.
+function afterEngine() {
+  drainMetrics();
+  state = readState();
+  if (state) {
+    if (state.clipboard_seq !== lastClipboardSeq) {
+      lastClipboardSeq = state.clipboard_seq;
+      if (state.clipboard) writeSystemClipboard(state.clipboard);
+    }
+    for (const hook of state.hooks) {
+      if (hook === 'clipboard-paste') pasteFromSystemClipboard();
+      else if (!hook.startsWith('clipboard:'))
+        statusNote = `engine hook: ${hook}`;
+    }
+    syncImeFocus();
+  }
+  showFrame();
+}
+
+function syncImeFocus() {
+  if (!state) return;
+  if (state.focus_kind === TEXT_FIELD) {
+    // Anchor over the field rect (logical 420x760 -> stage %).
+    ime.style.left = (Number(state.focus_x) / 420 * 100) + '%';
+    ime.style.top = (Number(state.focus_y) / 760 * 100) + '%';
+    ime.style.width = (Number(state.focus_w) / 420 * 100) + '%';
+    ime.style.height = (Number(state.focus_h) / 760 * 100) + '%';
+    if (!composing && ime.value !== state.ime_text) {
+      ime.value = state.ime_text;
+      const caret = byteToUtf16(state.ime_text, state.ime_caret);
+      ime.setSelectionRange(caret, caret);
+    }
+    if (document.activeElement !== ime) ime.focus({ preventScroll: true });
+  } else if (document.activeElement === ime && !composing) {
+    ime.blur();
+  }
+}
 
 function showSoftwareFrame() {
   const png = shim.readFile('frame.png');
@@ -55,11 +235,10 @@ function showSoftwareFrame() {
 function showGpuFrame() {
   const dlBytes = shim.readFile('frame.dl');
   if (!dlBytes) throw new Error('engine wrote no frame.dl');
-  const dl = parseDl(new TextDecoder().decode(dlBytes));
-  // Decoded-image assets (kind 5), when the scene has any.
+  const dl = parseDl(dec.decode(dlBytes));
   const manifest = shim.readFile('images.txt');
   if (manifest) {
-    for (const line of new TextDecoder().decode(manifest).split('\n')) {
+    for (const line of dec.decode(manifest).split('\n')) {
       if (!line.trim()) continue;
       const [seed, w, h, file] = line.trim().split(/\s+/);
       const rgba = shim.readFile(file);
@@ -68,42 +247,53 @@ function showGpuFrame() {
     }
   }
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
-  canvas.width = Math.round(dl.w * dpr);
-  canvas.height = Math.round(dl.h * dpr);
+  // Only resize on change: assigning canvas.width resets the
+  // WebGPU swapchain, and doing it every frame presented a
+  // blank (white) canvas in headless Chromium screenshots.
+  const cw = Math.round(dl.w * dpr), ch = Math.round(dl.h * dpr);
+  if (canvas.width !== cw) canvas.width = cw;
+  if (canvas.height !== ch) canvas.height = ch;
   gpu.renderToCanvas(canvas, dl, { scale: dpr });
   return dl.commands.length;
 }
 
 function showFrame() {
+  let line = '';
+  if (gpu && gpu.lostInfo) {
+    // A lost device makes draw calls silently no-op; never
+    // keep claiming the WebGPU path is live (headless
+    // SwiftShader canvas presentation destroys the device --
+    // measured; headed/Xvfb and offscreen readback survive).
+    gpuReason = `WebGPU device lost (${gpu.lostInfo})`;
+    gpu = null;
+  }
   if (gpu) {
     try {
       const cmds = showGpuFrame();
       canvas.style.display = 'block';
       img.style.display = 'none';
-      status.textContent =
-        `running — WebGPU display list (${cmds} commands), tap the screen`;
-      return;
+      line = `running — WebGPU display list (${cmds} commands), tap the screen`;
     } catch (e) {
-      // Loud fallback: name the failure, keep the demo usable.
       gpuReason = e.message;
       gpu = null;
     }
   }
-  if (showSoftwareFrame()) {
+  if (!line && showSoftwareFrame()) {
     canvas.style.display = 'none';
     img.style.display = 'block';
-    status.textContent = gpuReason
+    line = gpuReason
       ? `running — software rasteriser (WebGPU unavailable: ${gpuReason}), tap the screen`
       : 'running — software rasteriser, tap the screen';
   }
+  if (state && state.metrics_cached)
+    line += ` · text metrics cached ${state.metrics_cached}`;
+  if (statusNote) line += `\n${statusNote}`;
+  status.textContent = line;
 }
 
 async function initGpu() {
   if (wanted === 'software') { gpuReason = 'selected by ?backend=software'; return; }
   if (typeof instance.exports.web_render_dl !== 'function') {
-    // A .wasm built before the DL export existed: the software
-    // demo still works, and the status line says exactly why
-    // WebGPU is not live instead of pretending.
     gpuReason = 'fusion_web.wasm predates web_render_dl (rebuild with build.sh)';
     return;
   }
@@ -121,11 +311,18 @@ async function boot() {
     response, { wasi_snapshot_preview1: shim.imports });
   instance = inst;
   shim.bind(instance);
-  try {
-    instance.exports._start();
-  } catch (e) {
-    if (!(e instanceof shim.ProcExit)) throw e;
-    if (e.code !== 0) status.textContent = 'exit code ' + e.code;
+  if (typeof instance.exports.web_boot === 'function') {
+    // Reactor module (transpiler path): ctors, then main --
+    // no exit(), so the engine global stays alive for pulses.
+    instance.exports._initialize();
+    instance.exports.web_boot();
+  } else {
+    try {
+      instance.exports._start();
+    } catch (e) {
+      if (!(e instanceof shim.ProcExit)) throw e;
+      if (e.code !== 0) status.textContent = 'exit code ' + e.code;
+    }
   }
   try {
     await initGpu();
@@ -133,7 +330,35 @@ async function boot() {
     gpu = null;
     gpuReason = e.message;
   }
-  showFrame();
+  afterEngine();
+  // Headless proof harness hook (tests/webgpu/run_demo.py):
+  // read-only view of backend + engine state, no test-only
+  // behaviour in the page itself.
+  window.__fusion = {
+    backend: () => (gpu ? 'webgpu' : 'software'),
+    gpuReason: () => gpuReason,
+    state: () => state,
+    stats: () => (gpu ? { ...gpu.stats, lastError: gpu.lastError, lost: gpu.lostInfo } : null),
+    // WebGPU DL frame as PNG via offscreen readback (same
+    // pipeline/vertices as the canvas path). Headless
+    // Chromium screenshots do not composite the WebGPU
+    // canvas surface (blank/white capture, measured), so the
+    // proof harness reads the frame back instead.
+    framePng: async () => {
+      if (!gpu) return null;
+      const dl = parseDl(dec.decode(shim.readFile('frame.dl')));
+      const rgba = await gpu.renderOffscreen(dl, dl.w, dl.h);
+      const c = document.createElement('canvas');
+      c.width = dl.w; c.height = dl.h;
+      c.getContext('2d').putImageData(
+        new ImageData(new Uint8ClampedArray(rgba), dl.w, dl.h), 0, 0);
+      const colours = new Set();
+      for (let i = 0; i < rgba.length; i += 16)
+        colours.add((rgba[i] << 16) | (rgba[i + 1] << 8) | rgba[i + 2]);
+      return { dataUrl: c.toDataURL('image/png'),
+               distinctSampled: colours.size };
+    },
+  };
 }
 
 function pointer(kind, event) {
@@ -142,14 +367,132 @@ function pointer(kind, event) {
   const rect = el.getBoundingClientRect();
   const x = Math.round((event.clientX - rect.left) * 420 / rect.width);
   const y = Math.round((event.clientY - rect.top) * 760 / rect.height);
-  // XPhage int is i64, so the exported pulse takes BigInts.
   instance.exports.web_pointer(BigInt(x), BigInt(y), BigInt(kind));
-  showFrame();
+  afterEngine();
 }
 for (const el of [img, canvas]) {
   el.addEventListener('pointermove', (e) => { if (e.buttons) pointer(0, e); });
   el.addEventListener('pointerdown', (e) => { e.preventDefault(); pointer(0, e); pointer(1, e); });
   el.addEventListener('pointerup',   (e) => { e.preventDefault(); pointer(2, e); });
+}
+
+// ---- keyboard ----
+// KeyboardEvent.key -> fusion_key code (core.xp FUSION_KEY_*).
+const NAMED_KEYS = {
+  Tab: 9, Enter: 13, Backspace: 8, Escape: 1010,
+  ArrowLeft: 1001, ArrowRight: 1002, ArrowUp: 1003, ArrowDown: 1004,
+  Home: 1005, End: 1006, Delete: 1007,
+  PageUp: 1012, PageDown: 1013,
+};
+function keyCode(e) {
+  if (e.ctrlKey || e.metaKey) {
+    const k = e.key.toLowerCase();
+    if (k.length === 1 && k >= 'a' && k <= 'z')
+      return k.charCodeAt(0) - 96; // Ctrl+A=1 .. Ctrl+Z=26
+    if (e.key === 'Home') return 1020;
+    if (e.key === 'End') return 1021;
+    if (e.key === 'ArrowLeft') return 1022;
+    if (e.key === 'ArrowRight') return 1023;
+    if (e.key === 'Backspace') return 1024;
+    if (e.key === 'Delete') return 1025;
+    return -1;
+  }
+  if (e.key === 'Tab' && e.shiftKey) return 1008;
+  if (e.shiftKey) {
+    if (e.key === 'ArrowLeft') return 1014;
+    if (e.key === 'ArrowRight') return 1015;
+    if (e.key === 'ArrowUp') return 1016;
+    if (e.key === 'ArrowDown') return 1017;
+    if (e.key === 'Home') return 1018;
+    if (e.key === 'End') return 1019;
+  }
+  if (NAMED_KEYS[e.key] !== undefined) return NAMED_KEYS[e.key];
+  if (e.key.length === 1) {
+    const cp = e.key.codePointAt(0);
+    if (cp >= 32 && cp <= 126) return cp; // printable ASCII is its code
+  }
+  return -1;
+}
+
+document.addEventListener('keydown', (e) => {
+  if (!instance || composing || e.isComposing) return;
+  const inField = state && state.focus_kind === TEXT_FIELD;
+  // In a text field, plain text arrives via input/composition
+  // events (the IME owns it); keydown only carries editing
+  // keys and chords. Ctrl+V must fall through to the paste
+  // event, which carries the clipboard text synchronously.
+  if (inField && (e.ctrlKey || e.metaKey) &&
+      e.key.toLowerCase() === 'v') return;
+  const code = keyCode(e);
+  if (code < 0) return;
+  const isText = code >= 32 && code <= 126 && !e.ctrlKey && !e.metaKey;
+  if (inField && isText) return; // input event commits it
+  e.preventDefault();
+  instance.exports.web_key(BigInt(code));
+  afterEngine();
+});
+
+// ---- IME composition + text input (hidden textarea) ----
+ime.addEventListener('compositionstart', () => {
+  composing = true;
+  instance.exports.web_ime_begin();
+  afterEngine();
+});
+ime.addEventListener('compositionupdate', (e) => {
+  pushText(e.data || '');
+  instance.exports.web_ime_update();
+  afterEngine();
+});
+ime.addEventListener('compositionend', (e) => {
+  composing = false;
+  if (e.data) {
+    pushText(e.data);
+    instance.exports.web_ime_commit();
+  } else {
+    instance.exports.web_ime_cancel();
+  }
+  // The textarea now holds engine text + committed text; the
+  // engine is the source of truth, reseed on the next sync.
+  ime.value = '';
+  afterEngine();
+});
+ime.addEventListener('input', (e) => {
+  if (composing || e.isComposing) return;
+  const t = e.inputType || '';
+  if (t === 'insertText' && e.data) {
+    pushText(e.data);
+    instance.exports.web_ime_commit();
+  } else if (t === 'deleteContentBackward') {
+    instance.exports.web_key(8n);
+  } else if (t === 'deleteContentForward') {
+    instance.exports.web_key(1007n);
+  } else if (t === 'insertLineBreak' || t === 'insertParagraph') {
+    instance.exports.web_key(13n);
+  } else if (t.startsWith('delete')) {
+    // Word/line deletes the shell cannot decompose: sync the
+    // whole editor text + caret (Android bridge shape).
+    pushText(ime.value);
+    instance.exports.web_ime_set_text(
+      BigInt(utf16ToByte(ime.value, ime.selectionStart || 0)));
+  } else {
+    return;
+  }
+  afterEngine();
+});
+ime.addEventListener('paste', (e) => {
+  e.preventDefault();
+  const text = e.clipboardData ? e.clipboardData.getData('text') : '';
+  pushText(text);
+  instance.exports.web_clipboard_sync();
+  instance.exports.web_key(22n); // Ctrl+V pastes the synced copy
+  afterEngine();
+});
+for (const [event, code] of [['copy', 3n], ['cut', 24n]]) {
+  ime.addEventListener(event, (e) => {
+    e.preventDefault();
+    instance.exports.web_key(code); // engine sets clipboard + seq
+    afterEngine(); // seq change writes the system clipboard
+  });
 }
 
 boot().catch((e) => { status.textContent = 'failed: ' + e.message; });
