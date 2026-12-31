@@ -325,6 +325,63 @@ pulse fusion_fill_rounded(e: mut_ref Fusion, x: int, y: int, w: int, h: int, rad
     }
 }
 
+// Gradient rounded-rect fill: per-pixel mix along dir
+// (vertical/horizontal/diagonal), same corner rule as
+// fusion_fill_rounded. Display-list path emits one RECT with
+// color=from, color2=to, seed=dir for shells that shade it;
+// shells that ignore color2 paint the solid from-colour.
+pulse fusion_fill_gradient(e: mut_ref Fusion, x: int, y: int,
+        w: int, h: int, radius: int, c_from: int, c_to: int,
+        dir: int, alpha: int) {
+    if e.dl_on == 1 {
+        fusion_dl_emit(e, FUSION_DL_RECT, x, y, w, h, radius,
+            c_from, c_to, alpha, dir)
+        return
+    }
+    shadow r = radius
+    if r > w / 2 { r = w / 2 }
+    if r > h / 2 { r = h / 2 }
+    if r < 0 { r = 0 }
+    shadow py = y
+    while py < y + h {
+        shadow px = x
+        while px < x + w {
+            shadow inside = 1
+            if r > 0 {
+                shadow cx = -1
+                shadow cy = -1
+                if px < x + r { cx = x + r }
+                if px >= x + w - r { cx = x + w - r - 1 }
+                if py < y + r { cy = y + r }
+                if py >= y + h - r { cy = y + h - r - 1 }
+                if cx >= 0 {
+                    if cy >= 0 {
+                        atom dx = px - cx
+                        atom dy = py - cy
+                        if dx * dx + dy * dy > r * r { inside = 0 }
+                    }
+                }
+            }
+            if inside == 1 {
+                shadow t = 0
+                if dir == FUSION_GRAD_HORIZONTAL {
+                    if w > 1 { t = (px - x) * 1000 / (w - 1) }
+                } elif dir == FUSION_GRAD_DIAGONAL {
+                    if w + h > 2 {
+                        t = (px - x + py - y) * 1000 / (w + h - 2)
+                    }
+                } else {
+                    if h > 1 { t = (py - y) * 1000 / (h - 1) }
+                }
+                fusion_set_pixel(e, px, py,
+                    fusion_color_mix(c_from, c_to, t), alpha)
+            }
+            px += 1
+        }
+        py += 1
+    }
+}
+
 // ============================================================ widget paint
 // Lighten (hover) / darken (pressed) a packed colour by percent.
 pulse fusion_shade(color: int, percent: int) -> int {
@@ -1299,7 +1356,18 @@ pulse fusion_paint(e: mut_ref Fusion, id: int, dx: int, dy: int, alpha: int) {
                 fusion_fill_rounded(e, nx, ny, e.w[id], e.h[id], e.radius[id], fusion_shade(color, ring_pct), own_alpha)
                 shadow inner_r = e.radius[id] - 1
                 if inner_r < 0 { inner_r = 0 }
-                fusion_fill_rounded(e, nx + 1, ny + 1, e.w[id] - 2, e.h[id] - 2, inner_r, color, own_alpha)
+                if e.grad_dir[id] != FUSION_GRAD_NONE {
+                    fusion_fill_gradient(e, nx + 1, ny + 1,
+                        e.w[id] - 2, e.h[id] - 2, inner_r,
+                        e.grad_from[id], e.grad_to[id],
+                        e.grad_dir[id], own_alpha)
+                } else {
+                    fusion_fill_rounded(e, nx + 1, ny + 1, e.w[id] - 2, e.h[id] - 2, inner_r, color, own_alpha)
+                }
+            } elif e.grad_dir[id] != FUSION_GRAD_NONE {
+                fusion_fill_gradient(e, nx, ny, e.w[id], e.h[id],
+                    e.radius[id], e.grad_from[id], e.grad_to[id],
+                    e.grad_dir[id], own_alpha)
             } else {
                 fusion_fill_rounded(e, nx, ny, e.w[id], e.h[id], e.radius[id], color, own_alpha)
             }
