@@ -60,11 +60,25 @@ for cand in \
     "$(dirname -- "$(command -v "$BIN")")/../xprt/xprt.c"; do
     if [ -e "$cand" ]; then XPRT_C=$cand; break; fi
 done
+XPRT_A=""
 if [ -z "$XPRT_C" ]; then
-    echo "windows build: no xprt.c found (looked under" >&2
-    echo "  \$XPHAGE_REPO, \$XPHAGE_HOME, ~/.xphage/toolchains" >&2
-    echo "  and next to the compiler)" >&2
+    # Installed Windows toolchain ships libxprt.a only.
+    for cand in \
+        "${XPHAGE_HOME:-/nonexistent}/xprt/libxprt.a" \
+        "$HOME"/.xphage/toolchains/*/xprt/libxprt.a \
+        "$HOME"/.xphage/toolchains/*/src/xprt/libxprt.a; do
+        if [ -e "$cand" ]; then XPRT_A=$cand; break; fi
+    done
+fi
+if [ -z "$XPRT_C" ] && [ -z "$XPRT_A" ]; then
+    echo "windows build: no xprt.c or libxprt.a found" >&2
+    echo "  (looked under \$XPHAGE_REPO, \$XPHAGE_HOME," >&2
+    echo "   ~/.xphage/toolchains and next to the compiler)" >&2
     exit 1
+fi
+# MSYS2: VULKAN_SDK arrives as a Windows path.
+if [ -n "${VULKAN_SDK:-}" ] && command -v cygpath >/dev/null 2>&1; then
+    VULKAN_SDK=$(cygpath -u "$VULKAN_SDK")
 fi
 
 # Vulkan headers (compile-time only).
@@ -123,7 +137,12 @@ sed 's/^int main(/int xp_unused_main(/' "$WORK/a.out_gen.cpp" \
     > "$WORK/fusion_desktop.cpp"
 cat "$DIR/shell.cpp.inc" >> "$WORK/fusion_desktop.cpp"
 
-"$CCBIN" -O2 -c "$XPRT_C" -o "$WORK/xprt.o"
+if [ -n "$XPRT_C" ]; then
+    "$CCBIN" -O2 -c "$XPRT_C" -o "$WORK/xprt.o"
+    XPRT_OBJ="$WORK/xprt.o"
+else
+    XPRT_OBJ="$XPRT_A"
+fi
 # Static libgcc/libstdc++ so the .exe runs on a stock
 # Windows machine (no MinGW DLLs next to it); system DLLs
 # only (user32/gdi32/imm32/d2d1/dwrite/windowscodecs/ole32
@@ -131,7 +150,7 @@ cat "$DIR/shell.cpp.inc" >> "$WORK/fusion_desktop.cpp"
 # LoadLibrary()ed -- deliberately not linked.
 "$CXXBIN" -O2 -std=c++17 -Wall -Wextra \
     -I"$VK_INC" -I"$ROOT" \
-    "$WORK/fusion_desktop.cpp" "$WORK/xprt.o" \
+    "$WORK/fusion_desktop.cpp" "$XPRT_OBJ" \
     -o "$OUT" \
     -static-libgcc -static-libstdc++ \
     -luser32 -lgdi32 -limm32 -ld2d1 -ldwrite \

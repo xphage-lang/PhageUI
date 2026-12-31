@@ -101,7 +101,7 @@ jobs:
           PYEOF
   windows-shell:
     # Real Windows runner: builds the Win32 shell natively
-    # with MSVC and runs it over SwiftShader (CPU Vulkan --
+    # with MinGW-w64 and runs it over SwiftShader (CPU Vulkan --
     # presentation plumbing proof, not real-GPU proof):
     # DirectWrite shaped-text test, offscreen readback, and
     # 30 presented window frames with --require-vulkan so
@@ -115,7 +115,14 @@ jobs:
         uses: jakoch/install-vulkan-sdk-action@v1
         with:
           install_swiftshader: true
-      - name: Build Windows shell (MSVC)
+      # MinGW-w64, not MSVC: the generated engine TU uses
+      # GNU __asm__ symbol aliases MSVC rejects (C3646);
+      # the XPhage Windows toolchain is windows-gnu.
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: mingw-w64-x86_64-gcc
+      - name: Build Windows shell (MinGW-w64)
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -123,12 +130,7 @@ jobs:
           Get-ChildItem "$HOME\.xphage" -Recurse `
             -Include xprt.c,libxprt.a -ErrorAction SilentlyContinue |
             ForEach-Object { $_.FullName }
-          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
-            -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
-            -property installationPath
-          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
-          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation `
-            -DevCmdArguments "-arch=x64"
+          $env:PATH = "C:\msys64\mingw64\bin;$env:PATH"
           $env:XPHAGE = (Get-Command xphage).Source
           & backends\desktop\windows\build.ps1 `
             "$env:RUNNER_TEMP\fusion-desktop.exe"

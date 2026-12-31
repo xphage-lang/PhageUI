@@ -1,17 +1,22 @@
 # Build the Fusion desktop shell (Windows/Win32 + Vulkan)
-# natively with MSVC.
+# natively on Windows with MinGW-w64 g++.
 #
 #   powershell -ExecutionPolicy Bypass -File `
 #     backends\desktop\windows\build.ps1 [output-exe]
 #
-# Needs: Visual Studio Build Tools (cl.exe on PATH, e.g. a
-# Developer PowerShell), the XPhage compiler ($env:XPHAGE,
-# else xphage on PATH -- setup-xphage installs the Windows
-# build), its xprt runtime source ($env:XPHAGE_REPO /
-# $env:XPHAGE_HOME / ~\.xphage toolchains), and Vulkan
-# headers (headers only: vulkan-1.dll is LoadLibrary()ed at
-# runtime). Header search: $env:VULKAN_SDK\Include, else a
-# Vulkan-Headers checkout passed via $env:VULKAN_HEADERS.
+# Why MinGW and not MSVC: the XPhage compiler's generated
+# C++ uses GNU __asm__ symbol aliases for the xprt extern
+# bridge, which MSVC rejects (error C3646) -- the XPhage
+# Windows toolchain itself is x86_64-pc-windows-gnu, so
+# g++ is the native compiler for generated TUs. Needs:
+# MinGW-w64 g++ on PATH (MSYS2 mingw64, or choco install
+# mingw), the XPhage compiler ($env:XPHAGE, else xphage on
+# PATH), its xprt runtime ($env:XPHAGE_REPO / $env:XPHAGE_HOME
+# / ~\.xphage toolchains; xprt.c preferred, the installed
+# toolchain's libxprt.a accepted), and Vulkan headers
+# (headers only: vulkan-1.dll is LoadLibrary()ed at
+# runtime). Header search: $env:VULKAN_SDK\Include, else
+# $env:VULKAN_HEADERS.
 $ErrorActionPreference = "Stop"
 $Dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Root = (Resolve-Path (Join-Path $Dir "..\..\..")).Path
@@ -23,48 +28,40 @@ $Bin = if ($env:XPHAGE) { $env:XPHAGE } else { "xphage" }
 if (-not (Get-Command $Bin -ErrorAction SilentlyContinue)) {
     throw "windows build: XPhage compiler not found (`$env:XPHAGE or PATH)"
 }
-if (-not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
-    throw "windows build: cl.exe not found (run from a Developer PowerShell)"
+$Gxx = $null
+foreach ($cand in @("x86_64-w64-mingw32-g++", "g++")) {
+    if (Get-Command $cand -ErrorAction SilentlyContinue) {
+        $Gxx = $cand; break
+    }
+}
+if (-not $Gxx) {
+    throw "windows build: MinGW-w64 g++ not found (MSYS2 mingw64 or choco install mingw; MSVC cannot compile the generated TU's GNU __asm__ aliases)"
 }
 
-# xprt runtime: source (xprt.c, Win32-aware) preferred;
-# the installed Windows toolchain ships libxprt.a only, so
-# the archive is accepted too (the macOS build's contract).
-$XprtC = $null
+# xprt runtime: source preferred, installed archive accepted.
+$Xprt = $null
 $candidates = @()
 if ($env:XPHAGE_REPO) {
     $candidates += (Join-Path $env:XPHAGE_REPO "xprt\xprt.c")
 }
 if ($env:XPHAGE_HOME) {
     $candidates += (Join-Path $env:XPHAGE_HOME "xprt\xprt.c")
+    $candidates += (Join-Path $env:XPHAGE_HOME "xprt\libxprt.a")
 }
 $candidates += Get-ChildItem "$HOME\.xphage\toolchains\*\xprt\xprt.c" `
     -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
 $candidates += Get-ChildItem "$HOME\.xphage\toolchains\*\src\xprt\xprt.c" `
     -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
+$candidates += Get-ChildItem "$HOME\.xphage\toolchains\*\xprt\libxprt.a" `
+    -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
+$candidates += Get-ChildItem "$HOME\.xphage\toolchains\*\src\xprt\libxprt.a" `
+    -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
 $binDir = Split-Path -Parent (Get-Command $Bin).Source
 $candidates += (Join-Path $binDir "..\xprt\xprt.c")
 foreach ($cand in $candidates) {
-    if ($cand -and (Test-Path $cand)) { $XprtC = $cand; break }
+    if ($cand -and (Test-Path $cand)) { $Xprt = $cand; break }
 }
-if (-not $XprtC) {
-    $archiveCandidates = @()
-    if ($env:XPHAGE_HOME) {
-        $archiveCandidates += (Join-Path $env:XPHAGE_HOME "xprt\libxprt.a")
-    }
-    $archiveCandidates += Get-ChildItem `
-        "$HOME\.xphage\toolchains\*\xprt\libxprt.a" `
-        -ErrorAction SilentlyContinue |
-        ForEach-Object { $_.FullName }
-    $archiveCandidates += Get-ChildItem `
-        "$HOME\.xphage\toolchains\*\src\xprt\libxprt.a" `
-        -ErrorAction SilentlyContinue |
-        ForEach-Object { $_.FullName }
-    foreach ($cand in $archiveCandidates) {
-        if ($cand -and (Test-Path $cand)) { $XprtC = $cand; break }
-    }
-}
-if (-not $XprtC) {
+if (-not $Xprt) {
     throw "windows build: no xprt.c or libxprt.a found (looked under `$env:XPHAGE_REPO, `$env:XPHAGE_HOME, ~\.xphage\toolchains and next to the compiler)"
 }
 
@@ -122,13 +119,21 @@ try {
     Set-Content -Path $tu -Value ($gen + "`n" + $shell) `
         -Encoding utf8
 
-    # /MT: static CRT, runs on a stock Windows machine.
+    $xprtObj = $Xprt
+    if ($Xprt.EndsWith(".c")) {
+        $gcc = $Gxx -replace "g\+\+$", "gcc"
+        $xprtObj = Join-Path $Work "xprt.o"
+        & $gcc -O2 -c $Xprt -o $xprtObj
+        if ($LASTEXITCODE -ne 0) { throw "gcc xprt.c failed" }
+    }
+    # Static libgcc/libstdc++: stock Windows DLLs only.
     # Vulkan is LoadLibrary()ed -- deliberately not linked.
-    & cl.exe /nologo /O2 /std:c++17 /EHsc /MT /utf-8 `
-        "/I$VkInc" "/I$Root" $tu $XprtC "/Fe:$Out" `
-        user32.lib gdi32.lib imm32.lib d2d1.lib dwrite.lib `
-        windowscodecs.lib ole32.lib ws2_32.lib
-    if ($LASTEXITCODE -ne 0) { throw "cl.exe failed" }
+    & $Gxx -O2 -std=c++17 -Wall -Wextra `
+        "-I$VkInc" "-I$Root" $tu $xprtObj -o $Out `
+        -static-libgcc -static-libstdc++ `
+        -luser32 -lgdi32 -limm32 -ld2d1 -ldwrite `
+        -lwindowscodecs -lole32 -lws2_32 -lm
+    if ($LASTEXITCODE -ne 0) { throw "g++ failed" }
     Write-Host "built $Out"
 } finally {
     Remove-Item -Recurse -Force $Work -ErrorAction SilentlyContinue

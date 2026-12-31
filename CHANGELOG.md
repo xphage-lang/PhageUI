@@ -49,9 +49,10 @@ and web apps.
   window / shell-state / text-atlas modules), appended to
   the generated engine TU like the Android/Linux/macOS
   shells; no widget logic outside XPhage. Builds cross
-  from Linux/macOS with MinGW-w64 (`build.sh`, static
-  libgcc/libstdc++) and natively with MSVC (`build.ps1`,
-  /MT) -- stock Windows system DLLs only.
+  from Linux/macOS and natively on Windows with MinGW-w64
+  (`build.sh` / `build.ps1`, static libgcc/libstdc++; MSVC
+  cannot compile the generated TU's GNU `__asm__` aliases)
+  -- stock Windows system DLLs only.
 - DirectWrite shaped text (DL kind 6) rasterised through
   Direct2D/WIC into the packed premultiplied RGBA atlas
   (Android contract, colour emoji kept), batched metrics
@@ -75,7 +76,7 @@ and web apps.
   (LoadLibrary/GetProcAddress, `vulkan-1.dll`) and
   `create_win32_surface`, same dynamic-resolution
   contract as the Android/Xlib/Metal surfaces.
-- CI: `windows-shell` job (MSVC build on a Windows
+- CI: `windows-shell` job (MinGW-w64 build on a Windows
   runner, DirectWrite text test, SwiftShader offscreen +
   30-frame `--require-vulkan` window presentation, pixel
   checks). SwiftShader is CPU Vulkan: presentation

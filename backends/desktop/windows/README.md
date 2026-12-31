@@ -22,7 +22,7 @@ text_atlas.inc   DirectWrite shaping + Direct2D/WIC
                  atlas (kind 6), registered asset fonts
 build.sh         MinGW-w64 build (cross from Linux/macOS,
                  or native MSYS2/MinGW)
-build.ps1        native MSVC build (Developer PowerShell)
+build.ps1        native MinGW-w64 build (PowerShell)
 ../common/       portable DL -> vertex builder (shared)
 ../vulkan/       Vulkan renderer core (shared)
 ```
@@ -73,7 +73,8 @@ sh backends/desktop/windows/build.sh
 ```
 
 ```powershell
-# Native MSVC build (Developer PowerShell):
+# Native MinGW-w64 build (MSVC cannot compile the
+# generated TU's GNU __asm__ aliases):
 powershell -ExecutionPolicy Bypass -File `
   backends\desktop\windows\build.ps1
 ```
@@ -85,8 +86,8 @@ fusion-desktop.exe --text-test out.ppm  :: DirectWrite proof
 fusion-desktop.exe --frames 30 --require-vulkan --capture out.ppm
 ```
 
-The MinGW build statically links libgcc/libstdc++; the
-MSVC build uses `/MT`. Either way the `.exe` needs only
+The build statically links libgcc/libstdc++, so the
+`.exe` needs only
 stock Windows system DLLs (user32/gdi32/imm32/d2d1/
 dwrite/ole32/ws2_32) plus a Vulkan-capable GPU driver for
 the swapchain path.
@@ -96,7 +97,8 @@ the swapchain path.
 - Cross-compiled from Linux with MinGW-w64 (GCC 13):
   PE32+ x86-64 executable, imports are system DLLs only
   (verified with objdump), no link-time Vulkan.
-- The `windows-shell` CI job builds natively with MSVC on
+- The `windows-shell` CI job builds natively with
+  MinGW-w64 on
   a Windows runner and runs `--text-test` (DirectWrite
   Bengali/emoji), `--offscreen` and a 30-frame
   `--require-vulkan` window presentation over SwiftShader,
