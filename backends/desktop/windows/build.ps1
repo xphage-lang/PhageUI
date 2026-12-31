@@ -132,7 +132,7 @@ try {
         "-I$VkInc" "-I$Root" $tu $xprtObj -o $Out `
         -static-libgcc -static-libstdc++ `
         -luser32 -lgdi32 -limm32 -ld2d1 -ldwrite `
-        -lwindowscodecs -lole32 -lws2_32 -lm
+        -lwindowscodecs -lole32 -lws2_32 -lucrt -lm
     if ($LASTEXITCODE -ne 0) { throw "g++ failed" }
     Write-Host "built $Out"
 } finally {

@@ -154,5 +154,5 @@ fi
     -o "$OUT" \
     -static-libgcc -static-libstdc++ \
     -luser32 -lgdi32 -limm32 -ld2d1 -ldwrite \
-    -lwindowscodecs -lole32 -lws2_32 -lm
+    -lwindowscodecs -lole32 -lws2_32 -lucrt -lm
 echo "built $OUT"
