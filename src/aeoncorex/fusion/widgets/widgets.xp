@@ -334,6 +334,26 @@ pulse weave_gap(e: mut_ref Fusion, id: int, gap: int) -> int {
 
 pulse weave_background(e: mut_ref Fusion, id: int, hex: str) -> int {
     e.bg[id] = fusion_color(hex)
+    e.grad_dir[id] = FUSION_GRAD_NONE
+    fusion_touch(e, id, 0, 1)
+    return id
+}
+
+// Gradient background: hex_from -> hex_to along dir
+// (FUSION_GRAD_VERTICAL/HORIZONTAL/DIAGONAL). Overrides the
+// solid bg in generic paint; weave_background clears it.
+pulse weave_gradient(e: mut_ref Fusion, id: int,
+        hex_from: str, hex_to: str, dir: int) -> int {
+    e.grad_from[id] = fusion_color(hex_from)
+    e.grad_to[id] = fusion_color(hex_to)
+    e.grad_dir[id] = dir
+    e.bg[id] = e.grad_from[id]
+    fusion_touch(e, id, 0, 1)
+    return id
+}
+
+pulse weave_gradient_clear(e: mut_ref Fusion, id: int) -> int {
+    e.grad_dir[id] = FUSION_GRAD_NONE
     fusion_touch(e, id, 0, 1)
     return id
 }
