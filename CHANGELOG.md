@@ -7,6 +7,26 @@ and web apps.
 
 ## [Unreleased]
 
+### Added (high-level animation, colour/design, gradients, 2026-12-31)
+
+- Animation: ease-in / ease-out-back / ease-out-bounce,
+  `fusion_strand_ex` (delay, repeat incl. infinite, yoyo
+  ping-pong), `fusion_keyframes` chained tracks, and presets
+  `fusion_fade_in/out`, `fusion_slide_in`, `fusion_pop_in`,
+  `fusion_drop_in`, `fusion_heartbeat`, `fusion_stagger_in`
+  -- all on the deterministic injected clock.
+- Colour/design: `fusion_rgba`, channel getters,
+  `fusion_color_alpha` (#RRGGBBAA), `fusion_color_mix`,
+  lighten/darken, `fusion_hsl`, WCAG luminance/contrast and
+  `fusion_color_on` readable-text helper; named theme presets
+  `fusion_theme_preset` (ocean/forest/sunset/midnight).
+- Gradients: `weave_gradient` per-node vertical/horizontal/
+  diagonal background (rounded corners, trigger inner fill),
+  software-exact; display list emits color/color2/seed=dir
+  for shells that shade it (others paint the solid from-colour).
+  Example: `examples/gradient_demo.xp`.
+- Tests 902 -> 947 unit checks.
+
 ### Added (desktop Linux GPU backend completion, 2026-12-31)
 
 - Shaped text on desktop (DL kind 6): HarfBuzz shaping +
