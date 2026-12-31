@@ -16,7 +16,7 @@ cd "$DIR"
     "$DIR/web_main.xp0" \
     "$ROOT/src/aeoncorex/fusion/fusion.xp" "$ROOT/src/aeoncorex/fusion/font/font.xp" "$ROOT/src/aeoncorex/fusion/core/core.xp" \
     "$ROOT/src/aeoncorex/fusion/widgets/widgets.xp" "$ROOT/src/aeoncorex/fusion/text/text.xp" "$ROOT/src/aeoncorex/fusion/layout/layout.xp" \
-    "$ROOT/src/aeoncorex/fusion/input/input.xp" "$ROOT/src/aeoncorex/fusion/animation/animation.xp" "$ROOT/src/aeoncorex/fusion/render/render.xp" "$ROOT/src/aeoncorex/fusion/resource/resource.xp" \
+    "$ROOT/src/aeoncorex/fusion/input/input.xp" "$ROOT/src/aeoncorex/fusion/animation/animation.xp" "$ROOT/src/aeoncorex/fusion/render/render.xp" "$ROOT/src/aeoncorex/fusion/resource/resource.xp" "$ROOT/src/aeoncorex/fusion/kit/kit.xp" "$ROOT/src/aeoncorex/fusion/audit/audit.xp" "$ROOT/src/aeoncorex/fusion/testing/testing.xp" \
     -o fusion_web
 # Keep the demo directory self-contained: the WebGPU renderer
 # + WGSL live canonically in backends/webgpu/ and are copied
