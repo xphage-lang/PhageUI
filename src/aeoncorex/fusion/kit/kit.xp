@@ -3,7 +3,7 @@
 // Responsibility: the ready-made control set every app would
 // otherwise rebuild -- card, accordion, select (dropdown),
 // tooltip, skeleton loading bars, spinner, segmented control and
-// stepper, anchored tooltip -- composed from the existing node kinds (no new node
+// stepper, anchored tooltip, virtual list -- composed from the existing node kinds (no new node
 // kind, so layout / paint / input / a11y / DL all keep working
 // unchanged). State lives on the composed nodes themselves
 // (value_i / min_i / max_i / step_i, the same convention
@@ -17,11 +17,15 @@
 // fusion_tooltip, fusion_skeleton (+ lines / tick),
 // fusion_spinner (+ tick), fusion_segmented (+ add / choose /
 // selected), fusion_stepper (+ apply / value / set),
-// fusion_tooltip_anchored. Kit controls set explicit
+// fusion_tooltip_anchored, fusion_virtual_list (+ add /
+// count / label / key / index_of_key / window_first /
+// window_count / materialised / refresh / sync / scroll_to /
+// scroll_by / select / selected / apply). Kit controls set explicit
 // semantics roles/state (semantics.xp): accordion header
 // button+expanded, select combobox+expanded, segmented
 // tablist with tab chips+selected, stepper spinbutton,
-// card group, skeleton/spinner progressbar, tooltip tooltip.
+// card group, skeleton/spinner progressbar, tooltip tooltip,
+// virtual list list with listitem rows (selected state).
 // Event contract (same as every Fusion widget): interaction
 // queues the action id for fusion_poll_event; the app absorbs it
 // and calls the matching kit pulse. Programmatic setters never
@@ -519,4 +523,386 @@ pulse fusion_stepper_apply(e: mut_ref Fusion, box: int,
 
 pulse fusion_stepper_value(e: ref Fusion, box: int) -> int {
     return e.value_i[box]
+}
+
+// ============================================================ virtual list
+// Keyed virtualised list as a kit control: only the visible
+// window (plus overscan rows above/below) is materialised as
+// mounted row nodes, however large the data set. Composed from
+// existing kinds -- a Scroll container (so drag scrolling,
+// touch-slop arbitration, clipping and the layout auditor's
+// scroll exemption all keep working), Trigger rows when
+// interactive (48px minimum touch target enforced) or Signal
+// rows when read-only, and spacer nodes above/below the window
+// so the scroll content height stays total_count * row_h and
+// every materialised row sits at its true offset. Row data
+// lives on a detached storage orbit (min_i), one Vision per
+// row carrying key (node_key), label (text) and sub-label
+// (placeholder); adding an existing key updates that row in
+// place instead of duplicating it. State on the container:
+// value_i = selected index (-1 none), step_i = row height,
+// hue_i = overscan rows, max_i = first materialised index,
+// action = base action (row i emits action + i), caret =
+// cached total row count (so window maths stays O(window),
+// not O(total), on a 10k-row list).
+// Frame contract: after anything that moves scroll_y outside
+// these pulses (a drag, fusion_scroll_by), call
+// fusion_virtual_sync once per frame; it rematerialises only
+// when the window actually changed. The scroll/select pulses
+// below refresh themselves.
+pulse fusion_virtual_list(e: mut_ref Fusion, label: str,
+        row_h: int, viewport_h: int, overscan: int,
+        action: int) -> int {
+    atom id = fusion_scroll(e)
+    shadow rh = fusion_max(row_h, 24)
+    if action >= 0 {
+        rh = fusion_max(rh, FUSION_MIN_TOUCH_TARGET)
+    }
+    e.step_i[id] = rh
+    e.hue_i[id] = fusion_clamp(overscan, 0, 16)
+    e.action[id] = action
+    e.value_i[id] = -1
+    e.max_i[id] = 0
+    e.caret[id] = 0
+    e.fill_w[id] = 1
+    e.fixed_h[id] = fusion_max(viewport_h, rh)
+    e.gap[id] = 0
+    e.pad_x[id] = 0
+    e.pad_y[id] = 0
+    e.radius[id] = 12
+    weave_theme_role(e, id, FUSION_THEME_SURFACE)
+    e.sem_role[id] = "list"
+    weave_a11y_label(e, id, label)
+    atom storage = fusion_orbit(e)
+    e.min_i[id] = storage
+    fusion_virtual_refresh(e, id)
+    return id
+}
+
+pulse fusion_virtual_count(e: ref Fusion, id: int) -> int {
+    return e.caret[id]
+}
+
+pulse fusion_virtual_row_node(e: ref Fusion, id: int,
+        index: int) -> int {
+    shadow n = 0
+    shadow child = e.first_child[e.min_i[id]]
+    while child != -1 {
+        if n == index { return child }
+        n += 1
+        child = e.next_sibling[child]
+    }
+    return -1
+}
+
+pulse fusion_virtual_label(e: ref Fusion, id: int,
+        index: int) -> str {
+    atom node = fusion_virtual_row_node(e, id, index)
+    if node < 0 { return "" }
+    return e.text[node]
+}
+
+pulse fusion_virtual_sub(e: ref Fusion, id: int,
+        index: int) -> str {
+    atom node = fusion_virtual_row_node(e, id, index)
+    if node < 0 { return "" }
+    return e.placeholder[node]
+}
+
+pulse fusion_virtual_key(e: ref Fusion, id: int,
+        index: int) -> str {
+    atom node = fusion_virtual_row_node(e, id, index)
+    if node < 0 { return "" }
+    return e.node_key[node]
+}
+
+pulse fusion_virtual_index_of_key(e: ref Fusion, id: int,
+        key: str) -> int {
+    shadow n = 0
+    shadow child = e.first_child[e.min_i[id]]
+    while child != -1 {
+        if e.node_key[child] == key { return n }
+        n += 1
+        child = e.next_sibling[child]
+    }
+    return -1
+}
+
+// Add a row, or update it in place when the key already
+// exists (keyed identity: order and selection survive).
+// Returns the row index. Refreshes the window when the row
+// is (or becomes) materialised.
+pulse fusion_virtual_add(e: mut_ref Fusion, id: int,
+        key: str, label: str, sub: str) -> int {
+    if fusion_node_valid(e, id) == 0 { return -1 }
+    atom existing = fusion_virtual_index_of_key(e, id, key)
+    if existing >= 0 {
+        atom node = fusion_virtual_row_node(e, id, existing)
+        e.text[node] = label
+        e.placeholder[node] = sub
+        fusion_virtual_refresh(e, id)
+        return existing
+    }
+    atom row = fusion_vision(e, label)
+    e.node_key[row] = key
+    e.placeholder[row] = sub
+    fusion_add(e, e.min_i[id], row)
+    e.caret[id] = e.caret[id] + 1
+    fusion_virtual_refresh(e, id)
+    return e.caret[id] - 1
+}
+
+// Total scrollable content height: every row, materialised
+// or not.
+pulse fusion_virtual_content_h(e: ref Fusion, id: int) -> int {
+    return fusion_virtual_count(e, id) * e.step_i[id]
+}
+
+pulse fusion_virtual_max_scroll(e: ref Fusion, id: int) -> int {
+    shadow max_scroll = fusion_virtual_content_h(e, id)
+    max_scroll = max_scroll - e.fixed_h[id]
+    if max_scroll < 0 { max_scroll = 0 }
+    return max_scroll
+}
+
+// First row intersecting the viewport (overscan excluded).
+pulse fusion_virtual_first_visible(e: ref Fusion,
+        id: int) -> int {
+    if e.step_i[id] <= 0 { return 0 }
+    atom total = fusion_virtual_count(e, id)
+    if total == 0 { return 0 }
+    return fusion_clamp(e.scroll_y[id] / e.step_i[id], 0,
+        total - 1)
+}
+
+// Rows intersecting the viewport (a partially visible row at
+// either edge counts).
+pulse fusion_virtual_visible_count(e: ref Fusion,
+        id: int) -> int {
+    atom total = fusion_virtual_count(e, id)
+    if total == 0 { return 0 }
+    shadow rows = e.fixed_h[id] / e.step_i[id] + 1
+    atom first = fusion_virtual_first_visible(e, id)
+    if first + rows > total { rows = total - first }
+    return rows
+}
+
+// First materialised row (visible window minus overscan).
+pulse fusion_virtual_window_first(e: ref Fusion,
+        id: int) -> int {
+    shadow first = fusion_virtual_first_visible(e, id)
+    first = first - e.hue_i[id]
+    if first < 0 { first = 0 }
+    return first
+}
+
+// Materialised row count: visible window plus overscan on
+// both sides, clamped to the data set. This is the number
+// of mounted row nodes, independent of total count.
+pulse fusion_virtual_window_count(e: ref Fusion,
+        id: int) -> int {
+    atom total = fusion_virtual_count(e, id)
+    if total == 0 { return 0 }
+    atom first = fusion_virtual_window_first(e, id)
+    shadow last = fusion_virtual_first_visible(e, id)
+    last = last + fusion_virtual_visible_count(e, id)
+    last = last + e.hue_i[id]
+    if last > total { last = total }
+    return last - first
+}
+
+pulse fusion_virtual_materialised(e: ref Fusion,
+        id: int) -> int {
+    shadow n = 0
+    shadow child = e.first_child[id]
+    while child != -1 {
+        if e.sem_role[child] == "listitem" { n += 1 }
+        child = e.next_sibling[child]
+    }
+    return n
+}
+
+// One materialised row. Interactive rows are Triggers (real
+// hit-testing, focus, press states) carrying label + sub as
+// child Visions; read-only rows are Signals with the same
+// children. Either way the row node itself is the listitem:
+// key, selected state and accessible name live on it.
+pulse fusion_virtual_build_row(e: mut_ref Fusion, id: int,
+        index: int) -> int {
+    atom label = fusion_virtual_label(e, id, index)
+    atom sub = fusion_virtual_sub(e, id, index)
+    shadow row = -1
+    if e.action[id] >= 0 {
+        row = fusion_trigger(e, "", e.action[id] + index)
+    } else {
+        row = fusion_signal(e)
+    }
+    e.fill_w[row] = 1
+    e.fixed_h[row] = e.step_i[id]
+    e.pad_x[row] = 16
+    e.pad_y[row] = 12
+    e.gap[row] = 2
+    e.radius[row] = 0
+    e.align[row] = FUSION_START
+    e.value_i[row] = index
+    e.node_key[row] = fusion_virtual_key(e, id, index)
+    e.sem_role[row] = "listitem"
+    if index == e.value_i[id] {
+        e.sem_selected[row] = 1
+        e.bg[row] = e.th_primary
+    } else {
+        e.sem_selected[row] = 0
+        e.bg[row] = -1
+    }
+    shadow name = label
+    if sub.len() > 0 { name = label + ", " + sub }
+    weave_a11y_label(e, row, name)
+    atom title = fusion_vision(e, label)
+    weave_typography(e, title, FUSION_FONT_BODY,
+        FUSION_WEIGHT_MEDIUM)
+    if index == e.value_i[id] {
+        e.fg[title] = e.th_on_primary
+    } else {
+        e.fg[title] = e.th_text
+    }
+    fusion_add(e, row, title)
+    if sub.len() > 0 {
+        atom detail = fusion_vision(e, sub)
+        weave_font_size(e, detail, FUSION_FONT_CAPTION)
+        if index == e.value_i[id] {
+            e.fg[detail] = e.th_on_primary
+        } else {
+            e.fg[detail] = e.th_muted
+        }
+        fusion_add(e, row, detail)
+    }
+    return row
+}
+
+// Rematerialise the window: dispose the previously mounted
+// rows/spacers (slots recycle, the arena does not grow with
+// scrolling) and mount top spacer + window rows + bottom
+// spacer at their true offsets.
+pulse fusion_virtual_refresh(e: mut_ref Fusion,
+        id: int) -> int {
+    if fusion_node_valid(e, id) == 0 { return 0 }
+    e.scroll_y[id] = fusion_clamp(e.scroll_y[id], 0,
+        fusion_virtual_max_scroll(e, id))
+    atom first = fusion_virtual_window_first(e, id)
+    atom count = fusion_virtual_window_count(e, id)
+    atom total = fusion_virtual_count(e, id)
+    shadow child = e.first_child[id]
+    while child != -1 {
+        atom next = e.next_sibling[child]
+        fusion_dispose(e, child)
+        child = next
+    }
+    atom top = fusion_spacer(e, 0)
+    e.fixed_w[top] = 1
+    e.fixed_h[top] = first * e.step_i[id]
+    fusion_add(e, id, top)
+    shadow i = 0
+    while i < count {
+        fusion_add(e, id,
+            fusion_virtual_build_row(e, id, first + i))
+        i += 1
+    }
+    atom bottom = fusion_spacer(e, 0)
+    e.fixed_w[bottom] = 1
+    e.fixed_h[bottom] = (total - first - count) * e.step_i[id]
+    fusion_add(e, id, bottom)
+    e.max_i[id] = first
+    fusion_touch(e, id, 1, 1)
+    return count
+}
+
+// Per-frame sync after external scroll movement (drag,
+// fusion_scroll_by): rematerialises only when the window
+// moved. Returns 1 when it rebuilt the window.
+pulse fusion_virtual_sync(e: mut_ref Fusion, id: int) -> int {
+    if fusion_node_valid(e, id) == 0 { return 0 }
+    atom clamped = fusion_clamp(e.scroll_y[id], 0,
+        fusion_virtual_max_scroll(e, id))
+    if clamped != e.scroll_y[id] {
+        e.scroll_y[id] = clamped
+        fusion_virtual_refresh(e, id)
+        return 1
+    }
+    if fusion_virtual_window_first(e, id) != e.max_i[id] {
+        fusion_virtual_refresh(e, id)
+        return 1
+    }
+    if fusion_virtual_window_count(e, id)
+            != fusion_virtual_materialised(e, id) {
+        fusion_virtual_refresh(e, id)
+        return 1
+    }
+    return 0
+}
+
+// Scroll so row index is at the top of the viewport
+// (clamped at the end of the list). Returns scroll_y.
+pulse fusion_virtual_scroll_to(e: mut_ref Fusion, id: int,
+        index: int) -> int {
+    if fusion_node_valid(e, id) == 0 { return 0 }
+    atom total = fusion_virtual_count(e, id)
+    atom clamped = fusion_clamp(index, 0,
+        fusion_max(total - 1, 0))
+    e.scroll_y[id] = fusion_clamp(clamped * e.step_i[id], 0,
+        fusion_virtual_max_scroll(e, id))
+    fusion_virtual_refresh(e, id)
+    return e.scroll_y[id]
+}
+
+// Scroll by a pixel delta (clamped). Returns scroll_y.
+pulse fusion_virtual_scroll_by(e: mut_ref Fusion, id: int,
+        dy: int) -> int {
+    if fusion_node_valid(e, id) == 0 { return 0 }
+    e.scroll_y[id] = fusion_clamp(e.scroll_y[id] + dy, 0,
+        fusion_virtual_max_scroll(e, id))
+    fusion_virtual_refresh(e, id)
+    return e.scroll_y[id]
+}
+
+pulse fusion_virtual_scroll_y(e: ref Fusion, id: int) -> int {
+    return e.scroll_y[id]
+}
+
+// Select a row (programmatic: never queues an event) and
+// scroll it into the visible window when it is outside.
+pulse fusion_virtual_select(e: mut_ref Fusion, id: int,
+        index: int) -> int {
+    if fusion_node_valid(e, id) == 0 { return -1 }
+    atom total = fusion_virtual_count(e, id)
+    if total == 0 { return -1 }
+    e.value_i[id] = fusion_clamp(index, 0, total - 1)
+    atom first = fusion_virtual_first_visible(e, id)
+    atom rows = fusion_virtual_visible_count(e, id)
+    if e.value_i[id] < first {
+        fusion_virtual_scroll_to(e, id, e.value_i[id])
+        return e.value_i[id]
+    }
+    if e.value_i[id] >= first + rows {
+        fusion_virtual_scroll_to(e, id,
+            e.value_i[id] - rows + 1)
+        return e.value_i[id]
+    }
+    fusion_virtual_refresh(e, id)
+    return e.value_i[id]
+}
+
+pulse fusion_virtual_selected(e: ref Fusion, id: int) -> int {
+    return e.value_i[id]
+}
+
+// Absorb helper: hand it the polled event; returns the
+// selected index when the event was one of this list's
+// rows, else -1.
+pulse fusion_virtual_apply(e: mut_ref Fusion, id: int,
+        event: int) -> int {
+    if e.action[id] < 0 { return -1 }
+    atom index = event - e.action[id]
+    if index < 0 { return -1 }
+    if index >= fusion_virtual_count(e, id) { return -1 }
+    return fusion_virtual_select(e, id, index)
 }

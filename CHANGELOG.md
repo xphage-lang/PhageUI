@@ -49,6 +49,36 @@ and web apps.
   with capture matching offscreen. Proof levels and honest
   limits in `backends/desktop/macos/README.md`. No Fusion
   release (hold stands).
+### Added (kit virtual list, geometry-matrix testing)
+
+- Kit virtual list (`fusion_virtual_list`, `kit.xp`): keyed
+  rows (existing key updates in place), label + sub-label,
+  fixed row height with the 48px touch-target floor on
+  interactive rows, overscan, scroll offset and total count;
+  only the visible window plus overscan materialises as
+  mounted nodes (spacers keep true offsets and content
+  height). `list`/`listitem` semantics with selected state,
+  scroll/select/apply pulses, `fusion_virtual_sync` per-frame
+  reconciliation after drag scrolling, audit-clean at top /
+  deep / end. A Trigger with children now arranges them as a
+  container in layout; childless Triggers are unchanged.
+- Geometry-matrix testing (`FusionMatrix`, `testing.xp`):
+  the same scene across phone widths (320/360/390/412),
+  tablet and desktop, 1.3x/2.0x text scale, RTL, and
+  dark/light/high-contrast themes, gated per case on the
+  layout audit, bounds assertions and theme contrast
+  (text >= 4.5, muted >= 3.0) with named failure reports.
+  Deterministic injected clock, no window/GPU.
+- `examples/library_app.xp`: professional library catalogue
+  screen built from the kit controls (2,000-row virtual
+  list), headless screenshot with a clean layout audit.
+- Docs audit: stale test counts, compiler version and
+  prototype/stage wording refreshed across README, SPEC,
+  MODULES and examples; the canonical build list in
+  `examples/widgets.xui` completed.
+- Tests 849 -> 902, flux 57/57, golden screenshots
+  byte-exact. No Fusion release (hold: stable Android + web;
+  phone visual proof still pending).
 
 ### Added (semantics, actions, editor core, anchored tooltip, .xui kit, 2026-12-31)
 

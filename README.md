@@ -134,7 +134,7 @@ headless and deterministic:
   (ASCII 32–126; non-ASCII via shaped shell path).
 - Input: pointer hit-testing (deepest `Trigger`, drag-off cancels),
   hover/pressed/focus states, Tab/Enter/Space keyboard focus,
-  action-id event queue (the Stage 1 spelling of `emit`/`absorb`).
+  action-id event queue (the builder spelling of `emit`/`absorb`).
   Touch slop: a press moving past 12 logical px becomes a
   scroll/drag -- tap activation cancels and the lazy list /
   `Scroll` container scrolls instead, so scrolling never fires
@@ -248,8 +248,14 @@ headless and deterministic:
 - Kit controls (`kit/kit.xp`), composed from existing node kinds:
   card, accordion, select dropdown, anchored tooltip (placement
   flip + screen clamp; unanchored bottom-pill fallback), skeleton
-  loading bars, spinner, segmented control, stepper — 48px touch
+  loading bars, spinner, segmented control, stepper, and the
+  keyed virtual list (visible window + overscan materialised
+  only, however large the data set; `list`/`listitem` semantics,
+  selected state, scroll/select/apply pulses, per-frame
+  `fusion_virtual_sync` after drag scrolling) — 48px touch
   targets, explicit semantics role/state per control.
+  `examples/library_app.xp` is a professional catalogue screen
+  built from these controls (2,000 rows, window-only).
 - Semantics tree (`semantics/semantics.xp`): derived flat snapshot
   of the mounted scene (role/label/value/expanded/selected/
   checked/disabled/focused/bounds), role/label queries, indented
@@ -265,8 +271,13 @@ headless and deterministic:
   clock, find/tap/type by key, text, kind, role or label through
   the real input path, and a pure-read auditor reporting overflow,
   overlap, zero-size, undersized touch targets, text overflow and
-  unlabelled controls/roles.
-- 849/849 unit + 57/57 flux assertions, `.xui` compile+run
+  unlabelled controls/roles. Geometry-matrix harness
+  (`FusionMatrix`): the same scene rebuilt per case across phone
+  widths (320/360/390/412), tablet and desktop, 1.3x/2.0x text
+  scale, RTL, and dark/light/high-contrast themes, gated on the
+  layout audit, viewport bounds assertions and theme contrast
+  (text >= 4.5, muted >= 3.0) with per-case failure reports.
+- 902/902 unit + 57/57 flux assertions, `.xui` compile+run
   (including `examples/kit.xui`), and byte-exact golden PPM/PNG +
   golden-matrix comparison (`tests/run_tests.sh`), built and run
   with the latest compiler (v0.3.4).
@@ -343,7 +354,7 @@ tree + actions are engine-side, and the Android bridges are
 wired: system IME via a transparent editor view, TalkBack via
 an AccessibilityNodeProvider over the tree snapshot — both
 IME phone-verified (Gboard Bangla/English); TalkBack awaiting real-phone verification. `.xui` + `flux` lower
-natively in the compiler; the Python prototype is a test oracle
+natively in the compiler; the Python tool is a test oracle
 for the original vocabulary only. Remaining honest limits:
 Vulkan on-device swapchain proof, desktop swapchain proof
 on a real GPU (Linux/X11 shell exists; Xvfb window verified
@@ -358,9 +369,9 @@ engine is P2, only when desktop/web needs it; measured metrics
 new atlas/editor/clipboard paths pending the next APK),
 TalkBack real-phone verification (provider + live regions +
 adjustable actions are wired; no phone TalkBack proof claimed),
-phone visual proof of the kit/semantics/editor controls, virtual
-list + geometry-matrix (phone width/text-scale/RTL/contrast)
-testing and `.xui` live preview (not yet built), semantics bounds
+phone visual proof of the kit/semantics/editor controls
+(including the virtual list), `.xui` live preview (not yet
+built), semantics bounds
 are untransformed layout rects (TalkBack bounds are transformed),
 action chords are single key codes, and the editor core uses byte
 columns with whole-buffer undo snapshots,
@@ -392,12 +403,12 @@ skipped for clean subtrees).
 - `src/aeoncorex/fusion/animation/animation.xp` — `strand` tweens on an injected clock.
 - `src/aeoncorex/fusion/render/render.xp` — software rasteriser, paint, screenshots.
 - `src/aeoncorex/fusion/resource/resource.xp` — decoded-asset LRU cache, byte budget, context-loss contract.
-- `src/aeoncorex/fusion/kit/kit.xp` — composed kit controls: card, accordion, select, tooltip (anchored, placement-flipping), skeleton, spinner, segmented, stepper; kit controls set explicit semantics roles/state.
+- `src/aeoncorex/fusion/kit/kit.xp` — composed kit controls: card, accordion, select, tooltip (anchored, placement-flipping), skeleton, spinner, segmented, stepper, keyed virtual list; kit controls set explicit semantics roles/state.
 - `src/aeoncorex/fusion/semantics/semantics.xp` — derived semantics tree (role/label/value/expanded/selected/checked/bounds), snapshot diff, indented agent dump.
 - `src/aeoncorex/fusion/actions/actions.xp` — named actions + keybindings: scoped bubbling dispatch, kit default bindings (arrows/Enter/Space).
 - `src/aeoncorex/fusion/editor/editor.xp` — multi-line editor core: line buffer, 2D caret/selection, word motion, undo/redo, gutter/visible-window geometry.
 - `src/aeoncorex/fusion/audit/audit.xp` — layout auditor (overflow, overlap, touch-target, text-overflow findings + report).
-- `src/aeoncorex/fusion/testing/testing.xp` — headless test harness (find/tap/type/assert on an injected clock, no window/GPU).
+- `src/aeoncorex/fusion/testing/testing.xp` — headless test harness (find/tap/type/assert on an injected clock, no window/GPU) + geometry-matrix gates (viewport/text-scale/RTL/theme).
 - `src/aeoncorex/fusion/font/font.xp` — generated SDF glyph atlas + metrics
   (`tools/gen_font.py`; Inter OFL + DejaVu mono, sources and
   licences in `assets/fonts/`).
@@ -408,6 +419,7 @@ skipped for clean subtrees).
 - [examples/counter.xui](examples/counter.xui) — README target syntax reference.
 - [examples/pro.xui](examples/pro.xui) — professional UI set screen (nav, overlays, lazy list, pickers).
 - [examples/kit.xui](examples/kit.xui) / `examples/kit_demo.xp` — kit controls in `.xui` and builder-API form.
+- `examples/library_app.xp` — professional library catalogue screen (segmented, search, keyed virtual list, stepper) with headless screenshot + audit.
 - `examples/web/` — web demo (WebGPU display list with loud software fallback; see its README).
 - `backends/` — Vulkan core + Android shell, Linux desktop shell, WebGPU renderer (each with its own README and proof levels); `tools/` — `.xui` test-oracle compiler + font generator.
 - `CHANGELOG.md` — unreleased change log; no Fusion release is cut from it yet (see the hold above).

@@ -22,7 +22,10 @@
 // fusion_test_find_role / find_label / find_role_label /
 // count_role, fusion_test_tap_label / tap_role_label,
 // fusion_test_sem_expanded / sem_selected / sem_value /
-// sem_role, fusion_test_semantics_dump.
+// sem_role, fusion_test_semantics_dump, FusionMatrix +
+// fusion_matrix_new / add / default / begin /
+// apply_text_scale / check / expect_bounds / expect_inside /
+// all_passed / report, fusion_test_contrast_milli.
 // Honest limits: rendering is the software oracle (pixels are
 // exact, GPU presentation is not proven here); IME composition,
 // TalkBack and shell lifecycle stay phone-verified concerns.
@@ -331,4 +334,321 @@ pulse fusion_test_sem_role(e: mut_ref Fusion,
 pulse fusion_test_semantics_dump(e: mut_ref Fusion) -> str {
     shadow s = fusion_test_semantics(e)
     return fusion_semantics_dump(s)
+}
+
+// ---- geometry matrix (viewport / text-scale / RTL / theme) ----
+// The same scene, proven at every geometry a phone can throw
+// at it: narrow and large phone widths, tablet, desktop,
+// enlarged text (per-mille scale, 1300 = 1.3x), RTL mirroring,
+// and dark / light / high-contrast themes. XPhage has no
+// function values, so the harness is data + gates instead of
+// a callback runner: for each case the test builds its scene
+// on fusion_matrix_begin's engine (the builder reads the
+// case's theme tokens, exactly like a real app start), applies
+// the text scale, then fusion_matrix_check runs a deterministic
+// frame and gates on the layout audit, root bounds and theme
+// contrast. Failures accumulate with the case name and the
+// audit report, so one run names every broken geometry.
+// No window, no GPU, no wall clock: the frame time is the
+// injected now_ms the caller passes to fusion_matrix_check.
+
+atom FUSION_MATRIX_DARK: int = 0
+atom FUSION_MATRIX_LIGHT: int = 1
+atom FUSION_MATRIX_CONTRAST: int = 2
+
+forge FusionMatrix {
+    names: Vec<str>
+    widths: Vec<int>
+    heights: Vec<int>
+    text_milli: Vec<int>
+    rtls: Vec<int>
+    themes: Vec<int>
+    passed: Vec<int>
+    failures: Vec<str>
+}
+
+pulse fusion_matrix_new() -> FusionMatrix {
+    shadow m = spawn FusionMatrix {
+        names: spawn Vec<str> { },
+        widths: spawn Vec<int> { },
+        heights: spawn Vec<int> { },
+        text_milli: spawn Vec<int> { },
+        rtls: spawn Vec<int> { },
+        themes: spawn Vec<int> { },
+        passed: spawn Vec<int> { },
+        failures: spawn Vec<str> { },
+    }
+    return m
+}
+
+pulse fusion_matrix_add(m: mut_ref FusionMatrix, name: str,
+        w: int, h: int, text_milli: int, rtl: int,
+        theme: int) -> int {
+    m.names.push(name)
+    m.widths.push(fusion_max(w, 1))
+    m.heights.push(fusion_max(h, 1))
+    m.text_milli.push(fusion_clamp(text_milli, 500, 3000))
+    shadow r = 0
+    if rtl != 0 { r = 1 }
+    m.rtls.push(r)
+    m.themes.push(fusion_clamp(theme, 0, 2))
+    m.passed.push(-1)
+    return m.names.len() - 1
+}
+
+// The standard matrix: phone widths first (the form factor
+// that breaks first), then text scale, RTL and themes at
+// phone width, then the larger breakpoints.
+pulse fusion_matrix_default(m: mut_ref FusionMatrix) -> int {
+    fusion_matrix_add(m, "phone-360", 360, 740, 1000, 0,
+        FUSION_MATRIX_DARK)
+    fusion_matrix_add(m, "phone-390", 390, 844, 1000, 0,
+        FUSION_MATRIX_DARK)
+    fusion_matrix_add(m, "phone-412-light", 412, 915, 1000, 0,
+        FUSION_MATRIX_LIGHT)
+    fusion_matrix_add(m, "phone-320-text130", 320, 640, 1300,
+        0, FUSION_MATRIX_DARK)
+    fusion_matrix_add(m, "phone-360-text200", 360, 740, 2000,
+        0, FUSION_MATRIX_DARK)
+    fusion_matrix_add(m, "phone-390-rtl", 390, 844, 1000, 1,
+        FUSION_MATRIX_DARK)
+    fusion_matrix_add(m, "phone-390-contrast", 390, 844, 1000,
+        0, FUSION_MATRIX_CONTRAST)
+    fusion_matrix_add(m, "tablet-800", 800, 1280, 1000, 0,
+        FUSION_MATRIX_LIGHT)
+    fusion_matrix_add(m, "desktop-1280", 1280, 800, 1000, 0,
+        FUSION_MATRIX_DARK)
+    return m.names.len()
+}
+
+pulse fusion_matrix_count(m: ref FusionMatrix) -> int {
+    return m.names.len()
+}
+
+pulse fusion_matrix_name(m: ref FusionMatrix,
+        index: int) -> str {
+    if index < 0 { return "" }
+    if index >= m.names.len() { return "" }
+    return m.names[index]
+}
+
+// High-contrast token set: black background, white text,
+// near-white muted, strong primary. Applied through the
+// normal token path so bound nodes recolour like any theme.
+pulse fusion_test_theme_contrast(e: mut_ref Fusion) {
+    fusion_theme_dark(e)
+    fusion_theme_set(e, "bg", "#000000")
+    fusion_theme_set(e, "surface", "#101010")
+    fusion_theme_set(e, "text", "#FFFFFF")
+    fusion_theme_set(e, "muted", "#E8E8E8")
+    fusion_theme_set(e, "border", "#FFFFFF")
+    fusion_theme_set(e, "primary", "#FFD60A")
+    fusion_theme_set(e, "on_primary", "#000000")
+}
+
+// A fresh engine configured for one matrix case. Build the
+// scene on it, then fusion_matrix_apply_text_scale, then
+// fusion_matrix_check.
+pulse fusion_matrix_begin(m: ref FusionMatrix,
+        index: int) -> Fusion {
+    shadow e = fusion_test_new(m.widths[index],
+        m.heights[index])
+    if m.themes[index] == FUSION_MATRIX_LIGHT {
+        fusion_theme_light(e)
+    }
+    if m.themes[index] == FUSION_MATRIX_CONTRAST {
+        fusion_test_theme_contrast(e)
+    }
+    if m.rtls[index] == 1 { fusion_set_rtl(e, 1) }
+    return e
+}
+
+// Scale every node's effective font size by the case's
+// per-mille text scale. Call once, after building the scene
+// and before checking (a second call would compound).
+// Returns how many nodes were scaled.
+pulse fusion_matrix_apply_text_scale(e: mut_ref Fusion,
+        m: ref FusionMatrix, index: int) -> int {
+    atom milli = m.text_milli[index]
+    if milli == 1000 { return 0 }
+    shadow n = 0
+    shadow i = 0
+    while i < e.kind.len() {
+        if e.alive[i] == 1 {
+            atom eff = fusion_effective_font_milli(e, i)
+            e.font_milli[i] = eff * milli / 1000
+            fusion_touch(e, i, 1, 1)
+            n += 1
+        }
+        i += 1
+    }
+    return n
+}
+
+// WCAG contrast ratio x1000 between two packed colours.
+// Relative luminance with a x^2.5 gamma approximation of the
+// sRGB curve (the engine has no pow; the approximation is
+// conservative at the ratios the gates below use).
+pulse fusion_test_luminance(color: int) -> float {
+    atom r = cast((color >> 24) & 255, float) / 255.0
+    atom g = cast((color >> 16) & 255, float) / 255.0
+    atom b = cast((color >> 8) & 255, float) / 255.0
+    atom lr = r * r * sqrt(r)
+    atom lg = g * g * sqrt(g)
+    atom lb = b * b * sqrt(b)
+    return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb
+}
+
+pulse fusion_test_contrast_milli(fg: int, bg: int) -> int {
+    atom lf = fusion_test_luminance(fg)
+    atom lb = fusion_test_luminance(bg)
+    shadow hi = lf
+    shadow lo = lb
+    if lb > lf {
+        hi = lb
+        lo = lf
+    }
+    atom ratio = (hi + 0.05) / (lo + 0.05)
+    return cast(ratio * 1000.0, int)
+}
+
+pulse fusion_matrix_fail(m: mut_ref FusionMatrix,
+        index: int, detail: str) {
+    m.passed[index] = 0
+    m.failures.push(m.names[index] + ": " + detail)
+}
+
+// Gate one built scene: deterministic frame at now_ms, then
+// layout audit clean, root inside the viewport, and theme
+// contrast (text on background >= 4.5, muted >= 3.0).
+// Returns 1 when the case passes.
+pulse fusion_matrix_check(m: mut_ref FusionMatrix,
+        index: int, e: mut_ref Fusion, now_ms: int) -> int {
+    fusion_test_tick(e, now_ms)
+    shadow ok = 1
+    shadow a = fusion_audit(e)
+    if fusion_audit_count(a) > 0 {
+        ok = 0
+        fusion_matrix_fail(m, index,
+            "layout audit\n" + fusion_audit_report(e, a))
+    }
+    if e.root >= 0 {
+        if fusion_abs_x(e, e.root) < 0 { ok = 0 }
+        if fusion_abs_y(e, e.root) < 0 { ok = 0 }
+        if fusion_abs_x(e, e.root) + e.w[e.root] > e.fb_w {
+            ok = 0
+        }
+        if fusion_abs_y(e, e.root) + e.h[e.root] > e.fb_h {
+            ok = 0
+        }
+        if ok == 0 {
+            if fusion_audit_count(a) == 0 {
+                fusion_matrix_fail(m, index,
+                    "root bounds outside viewport")
+            }
+        }
+    }
+    atom text_ratio = fusion_test_contrast_milli(e.th_text,
+        e.th_bg)
+    if text_ratio < 4500 {
+        ok = 0
+        fusion_matrix_fail(m, index,
+            f"text contrast {text_ratio} < 4500")
+    }
+    atom muted_ratio = fusion_test_contrast_milli(e.th_muted,
+        e.th_bg)
+    if muted_ratio < 3000 {
+        ok = 0
+        fusion_matrix_fail(m, index,
+            f"muted contrast {muted_ratio} < 3000")
+    }
+    if ok == 1 { m.passed[index] = 1 }
+    return ok
+}
+
+// Bounds assertion inside a matrix case: exact rect, recorded
+// against the case on mismatch. Returns 1 when it holds.
+pulse fusion_matrix_expect_bounds(m: mut_ref FusionMatrix,
+        index: int, e: mut_ref Fusion, id: int,
+        x: int, y: int, w: int, h: int) -> int {
+    fusion_layout(e)
+    if fusion_test_expect_bounds(e, id, x, y, w, h) == 1 {
+        return 1
+    }
+    fusion_matrix_fail(m, index,
+        "bounds " + fusion_test_describe(e, id)
+        + f" want x={x} y={y} w={w} h={h}")
+    return 0
+}
+
+// Node fully inside the case viewport (the assertion most
+// scenes want per key control).
+pulse fusion_matrix_expect_inside(m: mut_ref FusionMatrix,
+        index: int, e: mut_ref Fusion, id: int) -> int {
+    fusion_layout(e)
+    if fusion_node_valid(e, id) == 0 {
+        fusion_matrix_fail(m, index, f"node {id} invalid")
+        return 0
+    }
+    shadow ok = 1
+    if fusion_abs_x(e, id) < 0 { ok = 0 }
+    if fusion_abs_y(e, id) < 0 { ok = 0 }
+    if fusion_abs_x(e, id) + e.w[id] > e.fb_w { ok = 0 }
+    if fusion_abs_y(e, id) + e.h[id] > e.fb_h { ok = 0 }
+    if ok == 0 {
+        fusion_matrix_fail(m, index,
+            "outside viewport " + fusion_test_describe(e, id))
+    }
+    return ok
+}
+
+pulse fusion_matrix_passed_count(m: ref FusionMatrix) -> int {
+    shadow n = 0
+    shadow i = 0
+    while i < m.passed.len() {
+        if m.passed[i] == 1 { n += 1 }
+        i += 1
+    }
+    return n
+}
+
+pulse fusion_matrix_failed_count(m: ref FusionMatrix) -> int {
+    shadow n = 0
+    shadow i = 0
+    while i < m.passed.len() {
+        if m.passed[i] == 0 { n += 1 }
+        i += 1
+    }
+    return n
+}
+
+// 1 when every case ran and passed (an unrun case fails the
+// gate: a matrix that silently skips a geometry proves
+// nothing about it).
+pulse fusion_matrix_all_passed(m: ref FusionMatrix) -> int {
+    if m.names.len() == 0 { return 0 }
+    shadow i = 0
+    while i < m.passed.len() {
+        if m.passed[i] != 1 { return 0 }
+        i += 1
+    }
+    return 1
+}
+
+pulse fusion_matrix_report(m: ref FusionMatrix) -> str {
+    shadow out = ""
+    shadow i = 0
+    while i < m.names.len() {
+        shadow state = "not run"
+        if m.passed[i] == 1 { state = "pass" }
+        if m.passed[i] == 0 { state = "FAIL" }
+        out += m.names[i] + " " + state + "\n"
+        i += 1
+    }
+    shadow j = 0
+    while j < m.failures.len() {
+        out += m.failures[j] + "\n"
+        j += 1
+    }
+    return out
 }

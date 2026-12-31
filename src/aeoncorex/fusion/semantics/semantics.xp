@@ -13,7 +13,7 @@
 // what changed between frames.
 // Depends on: core (arena, sem_* fields), input (a11y role /
 // label derivation, absolute position, focusable set), kit
-// (combobox selected-option value).
+// (combobox selected-option value, virtual-list counts).
 // Public API: FusionSemantics forge, weave_sem_role /
 // weave_sem_expanded / weave_sem_selected, fusion_semantics
 // (snapshot), fusion_sem_count, fusion_sem_find_role /
@@ -80,6 +80,12 @@ pulse fusion_sem_value_of(e: ref Fusion, id: int,
         return fusion_select_label(e, id)
     }
     if role == "tablist" { return f"{e.value_i[id]}" }
+    if role == "list" {
+        if e.kind[id] == FUSION_SCROLL {
+            // Kit virtual list: selected / total rows.
+            return f"{fusion_virtual_selected(e, id)}/{fusion_virtual_count(e, id)}"
+        }
+    }
     if e.kind[id] == FUSION_TEXT_FIELD { return e.text[id] }
     if e.kind[id] == FUSION_SLIDER { return f"{e.value_i[id]}" }
     if e.kind[id] == FUSION_PROGRESS {

@@ -1,0 +1,117 @@
+extern "C" {
+    pulse xprt_arg_count() -> int
+    pulse xprt_arg_get(i: int) -> str
+}
+// library_app.xp -- a professional library catalogue screen
+// built from the kit controls: segmented view switcher, search
+// field, and the keyed virtual list (2,000 catalogue rows,
+// only the visible window materialised) inside a card, with a
+// loan-period stepper and a primary action. Light theme with
+// custom tokens, driven headlessly: build, frame, audit,
+// screenshot. Deterministic: fixed clock, no window, no GPU.
+//
+//   $XPHAGE build examples/library_app.xp src/aeoncorex/fusion/fusion.xp src/aeoncorex/fusion/font/font.xp src/aeoncorex/fusion/core/core.xp src/aeoncorex/fusion/widgets/widgets.xp src/aeoncorex/fusion/text/text.xp src/aeoncorex/fusion/layout/layout.xp src/aeoncorex/fusion/input/input.xp src/aeoncorex/fusion/animation/animation.xp src/aeoncorex/fusion/render/render.xp src/aeoncorex/fusion/resource/resource.xp src/aeoncorex/fusion/kit/kit.xp src/aeoncorex/fusion/semantics/semantics.xp src/aeoncorex/fusion/actions/actions.xp src/aeoncorex/fusion/editor/editor.xp src/aeoncorex/fusion/audit/audit.xp src/aeoncorex/fusion/testing/testing.xp
+//   ./a.out <out-dir>
+
+pulse main() -> int {
+    shadow out_dir = "."
+    if xprt_arg_count() > 1 { out_dir = xprt_arg_get(1) }
+
+    shadow e = fusion_test_new(390, 844)
+    fusion_theme_light(e)
+    fusion_theme_set(e, "bg", "#F4F5F7")
+    fusion_theme_set(e, "surface", "#FFFFFF")
+    fusion_theme_set(e, "primary", "#2456A6")
+    fusion_theme_set(e, "text", "#17233B")
+    fusion_theme_set(e, "muted", "#5B6B82")
+    fusion_theme_set(e, "border", "#D9DEE7")
+
+    atom root = fusion_orbit(e)
+    weave_padding(e, root, 20, 24)
+    weave_gap(e, root, 14)
+    fusion_set_root(e, root)
+
+    atom eyebrow = fusion_vision(e, "NORTHWIND LIBRARY")
+    weave_typography(e, eyebrow, FUSION_FONT_CAPTION,
+        FUSION_WEIGHT_SEMIBOLD)
+    e.fg[eyebrow] = e.th_primary
+    fusion_add(e, root, eyebrow)
+
+    atom title = fusion_vision(e, "Catalogue")
+    weave_typography(e, title, FUSION_FONT_DISPLAY,
+        FUSION_WEIGHT_SEMIBOLD)
+    e.fg[title] = e.th_text
+    fusion_add(e, root, title)
+
+    atom subtitle = fusion_vision(e,
+        "2,000 titles. Only the rows on screen are built.")
+    weave_font_size(e, subtitle, FUSION_FONT_BODY)
+    e.fg[subtitle] = e.th_muted
+    weave_fill_width(e, subtitle)
+    fusion_add(e, root, subtitle)
+
+    atom seg = fusion_segmented(e, 100)
+    weave_a11y_label(e, seg, "Library section")
+    fusion_segmented_add(e, seg, "Catalogue")
+    fusion_segmented_add(e, seg, "Loans")
+    fusion_segmented_add(e, seg, "Reading")
+    fusion_add(e, root, seg)
+
+    atom search = fusion_text_field(e, "Search title or author",
+        110)
+    weave_fill_width(e, search)
+    weave_height(e, search, 52)
+    e.bg[search] = e.th_surface
+    e.fg[search] = e.th_text
+    fusion_add(e, root, search)
+
+    atom card = fusion_card(e, "Available now")
+    weave_fill_width(e, card)
+    fusion_add(e, root, card)
+    atom list = fusion_virtual_list(e, "Catalogue rows", 60,
+        240, 2, 1000)
+    fusion_virtual_add(e, list, "design-of-everyday",
+        "The Design of Everyday Things", "Don Norman")
+    fusion_virtual_add(e, list, "thinking-fast-slow",
+        "Thinking, Fast and Slow", "Daniel Kahneman")
+    fusion_virtual_add(e, list, "structure-interpretation",
+        "Structure and Interpretation", "Abelson and Sussman")
+    fusion_virtual_add(e, list, "pragmatic-programmer",
+        "The Pragmatic Programmer", "Hunt and Thomas")
+    fusion_virtual_add(e, list, "clean-architecture",
+        "Clean Architecture", "Robert C. Martin")
+    fusion_virtual_add(e, list, "refactoring",
+        "Refactoring", "Martin Fowler")
+    shadow i = 6
+    while i < 2000 {
+        fusion_virtual_add(e, list, f"catalogue-{i}",
+            f"Catalogue entry {i}", "Stacks, shelf 4")
+        i += 1
+    }
+    fusion_virtual_select(e, list, 2)
+    fusion_add(e, card, list)
+
+    atom loan_card = fusion_card(e, "Loan period (weeks)")
+    weave_fill_width(e, loan_card)
+    fusion_add(e, root, loan_card)
+    atom step = fusion_stepper(e, 3, 1, 8, 1, 120)
+    fusion_add(e, loan_card, step)
+
+    atom reserve = fusion_trigger(e, "Reserve selected title",
+        130)
+    weave_fill_width(e, reserve)
+    weave_height(e, reserve, 56)
+    e.bg[reserve] = e.th_primary
+    e.fg[reserve] = e.th_on_primary
+    fusion_add(e, root, reserve)
+
+    fusion_test_frame(e)
+    shadow audit = fusion_audit(e)
+    beam fusion_audit_report(e, audit)
+    beam f"virtual rows total={fusion_virtual_count(e, list)} materialised={fusion_virtual_materialised(e, list)}"
+    atom png = fusion_save_png(e, out_dir + "/library_app.png")
+    beam f"screenshot png={png} -> {out_dir}/library_app.png"
+    if png == 0 { return 1 }
+    if fusion_audit_count(audit) > 0 { return 1 }
+    return 0
+}

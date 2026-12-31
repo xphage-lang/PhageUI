@@ -12,7 +12,7 @@ extern "C" {
 //
 // What is automatic today, honestly:
 //   - `flux`, `emit` and `absorb` are real compiler features
-//     (v0.2.0); the absorb handlers below are exactly the target
+//     (latest compiler v0.3.4); the absorb handlers below are the
 //     .xui authoring model: mutate state, touch no UI.
 //   - The binding re-evaluation is DEMO GLUE standing in for the
 //     Stage 4 .xui lowering (SPEC.md section 4): flux_ui_frame()

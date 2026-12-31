@@ -1,11 +1,11 @@
-// widgets.xui -- declarative .xui prototype in vision-book
+// widgets.xui -- declarative .xui screen in vision-book
 // vocabulary (Ch. 16-17) + README Fusion section, compiled by
 // tools/xui_compile.py to examples/widgets.xp (builder API), which
 // renders examples/widgets.png via the software rasteriser.
 //
 //   python3 tools/xui_compile.py examples/widgets.xui \
 //       -o examples/widgets.xp --demo-clicks
-//   $XPHAGE build examples/widgets.xp src/aeoncorex/fusion/fusion.xp src/aeoncorex/fusion/font/font.xp src/aeoncorex/fusion/core/core.xp src/aeoncorex/fusion/widgets/widgets.xp src/aeoncorex/fusion/text/text.xp src/aeoncorex/fusion/layout/layout.xp src/aeoncorex/fusion/input/input.xp src/aeoncorex/fusion/animation/animation.xp src/aeoncorex/fusion/render/render.xp src/aeoncorex/fusion/resource/resource.xp
+//   $XPHAGE build examples/widgets.xp src/aeoncorex/fusion/fusion.xp src/aeoncorex/fusion/font/font.xp src/aeoncorex/fusion/core/core.xp src/aeoncorex/fusion/widgets/widgets.xp src/aeoncorex/fusion/text/text.xp src/aeoncorex/fusion/layout/layout.xp src/aeoncorex/fusion/input/input.xp src/aeoncorex/fusion/animation/animation.xp src/aeoncorex/fusion/render/render.xp src/aeoncorex/fusion/resource/resource.xp src/aeoncorex/fusion/kit/kit.xp src/aeoncorex/fusion/semantics/semantics.xp src/aeoncorex/fusion/actions/actions.xp src/aeoncorex/fusion/editor/editor.xp src/aeoncorex/fusion/audit/audit.xp src/aeoncorex/fusion/testing/testing.xp
 //   ./a.out [output-dir]
 //
 // emit/absorb event names map to action ids (ACTION_* constants in
@@ -15,7 +15,7 @@
 // text. --demo-clicks makes main() click "-" then "+" once each
 // (decrement is guarded at 0), so the screenshot shows Count: 1,
 // proving the re-render; without it the initial Count: 0 renders.
-// Image(seed:) is the prototype spelling until the engine can load
+// Image(seed:) is the procedural spelling; the engine also loads
 // Image("assets/logo.png", ...) files; sizing uses weave .width()/
 // .height() exactly as the vision book spells it.
 

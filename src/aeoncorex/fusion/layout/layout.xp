@@ -660,7 +660,12 @@ pulse fusion_layout_node_impl(e: mut_ref Fusion, id: int, x: int, y: int, force_
         e.h[id] = fusion_pick(force_h, e.fixed_h[id], e.fill_h[id], avail_h, nh)
         return
     }
+    // A Trigger with children is a composed control (kit
+    // virtual-list rows: label + sub-label Visions inside the
+    // tappable row) and falls through to container layout;
+    // a childless Trigger is the leaf button below.
     if kind == FUSION_TRIGGER {
+        if e.first_child[id] == -1 {
         atom nw = fusion_text_w(e, id) + e.pad_x[id] * 2
         atom nh = fusion_text_h(e, id) + e.pad_y[id] * 2
         if mode == 0 {
@@ -670,6 +675,7 @@ pulse fusion_layout_node_impl(e: mut_ref Fusion, id: int, x: int, y: int, force_
         e.w[id] = fusion_pick(force_w, e.fixed_w[id], e.fill_w[id], avail_w, nw)
         e.h[id] = fusion_pick(force_h, e.fixed_h[id], e.fill_h[id], avail_h, nh)
         return
+        }
     }
     if kind == FUSION_TEXT_FIELD {
         // Natural width fits the placeholder (min 140); the value

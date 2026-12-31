@@ -6,7 +6,9 @@ decisions so later stages build on them instead of re-litigating
 them. Later stages have since landed (GLES3 display-list backend
 on a real phone, `.xui`/`flux` compiler lowering, widget set, SDF
 shadows + transform stack, PNG/JPEG/BMP decoding, Android system
-IME + accessibility bridges); README.md "What is verified" and
+IME + accessibility bridges, kit controls with semantics/
+actions/editor core, kit virtual list, geometry-matrix
+testing); README.md "What is verified" and
 "Honest limits" are the current-state record, and §5 below stays
 as the Stage 1 limit list it was written as.
 
@@ -200,7 +202,13 @@ every build, `src/aeoncorex/fusion/font/font.xp` the generated glyphs, then
 (builders + `weave_*`), `src/aeoncorex/fusion/text/text.xp` (measure/wrap/paint text),
 `src/aeoncorex/fusion/layout/layout.xp`, `src/aeoncorex/fusion/input/input.xp`, `src/aeoncorex/fusion/animation/animation.xp`,
 `src/aeoncorex/fusion/render/render.xp` (rasteriser/paint/screenshots), and
-`src/aeoncorex/fusion/resource/resource.xp` (decoded-asset LRU cache, Stage C). Builds list the
+`src/aeoncorex/fusion/resource/resource.xp` (decoded-asset LRU cache, Stage C),
+`kit/kit.xp` (composed controls incl. the keyed virtual list),
+`semantics/semantics.xp` (derived semantics tree),
+`actions/actions.xp` (named actions + keybindings),
+`editor/editor.xp` (multi-line editor core),
+`audit/audit.xp` (layout auditor) and
+`testing/testing.xp` (headless harness + geometry matrix). Builds list the
 entry file first, then the engine files in that order; there is no
 include mechanism yet, and each module header states its
 responsibility, dependencies, and public API.
@@ -563,3 +571,48 @@ backends, compiler `.xui`
 persistence restart, fling/pinch/split feel, keyboard header
 pan, the packed atlas, the fixed shaped-text bridge and
 colour emoji.
+
+## 4i. Kit virtual list + geometry-matrix testing (unreleased)
+
+Implemented and test-verified (902/902 unit + 57/57 flux,
+counter golden byte-exact):
+
+- **Kit virtual list** (`fusion_virtual_list` in `kit.xp`):
+  the kit-level counterpart of the professional set's lazy
+  list. Keyed rows (adding an existing key updates in place),
+  label + sub-label, fixed row height, overscan rows, scroll
+  offset and total count; only the visible window plus
+  overscan is materialised as mounted row nodes, with spacer
+  nodes keeping the scroll content height at
+  total × row height so rows sit at true offsets. Composed
+  from existing kinds (Scroll container, Trigger rows when
+  interactive with the 48px touch-target floor, Signal rows
+  when read-only); a Trigger with children now arranges them
+  as a container in layout, a childless Trigger stays a leaf
+  button. Semantics: `list` container (value
+  selected/total) with `listitem` rows carrying key, selected
+  state and accessible name; the layout auditor is clean at
+  the top, deep in the list, and at the end. External scroll
+  movement (drag) is reconciled by `fusion_virtual_sync`
+  once per frame, rematerialising only when the window moved.
+- **Geometry-matrix testing** (`FusionMatrix` in
+  `testing.xp`): the same scene rebuilt per case across
+  phone widths (320/360/390/412), tablet and desktop
+  viewports, 1.3×/2.0× text scale, RTL mirroring, and
+  dark/light/high-contrast themes. Each case gates on the
+  layout audit, viewport bounds assertions (exact rect or
+  fully-inside), and theme contrast (text ≥ 4.5, muted ≥ 3.0,
+  WCAG ratio with a gamma approximation); failures accumulate
+  with the case name and audit report, and an unrun case
+  fails the gate. Deterministic injected clock, no window,
+  no GPU.
+- `examples/library_app.xp`: a professional library
+  catalogue screen (segmented switcher, search field, card
+  with a 2,000-row keyed virtual list, loan stepper, primary
+  action) rendered headlessly with a clean audit.
+
+Honest limits unchanged: no Fusion release (stable Android +
+web first), phone visual proof of the newest controls
+pending, `.xui` live preview not built, semantics bounds
+untransformed, single-key action chords, editor byte columns
+with whole-buffer undo.

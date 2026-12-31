@@ -65,6 +65,42 @@ pulse contains_str(hay: str, needle: str) -> int {
     return 0
 }
 
+
+// Scene builder for the geometry-matrix tests: the same
+// screen rebuilt per matrix case. Returns the save button.
+pulse build_matrix_scene(e: mut_ref Fusion) -> int {
+    atom root = fusion_orbit(e)
+    weave_padding(e, root, 16, 16)
+    weave_gap(e, root, 12)
+    fusion_set_root(e, root)
+    atom title = fusion_vision(e, "Library")
+    weave_typography(e, title, FUSION_FONT_HEADLINE,
+        FUSION_WEIGHT_SEMIBOLD)
+    e.fg[title] = e.th_text
+    fusion_add(e, root, title)
+    atom card = fusion_card(e, "Collection")
+    fusion_add(e, root, card)
+    atom body = fusion_vision(e, "Every row below is keyed.")
+    e.fg[body] = e.th_muted
+    weave_fill_width(e, body)
+    fusion_add(e, card, body)
+    atom list = fusion_virtual_list(e, "Books", 56, 224, 2, 900)
+    shadow i = 0
+    while i < 200 {
+        fusion_virtual_add(e, list, f"book-{i}",
+            f"Book {i}", "Chapter one")
+        i += 1
+    }
+    fusion_virtual_select(e, list, 3)
+    fusion_add(e, root, list)
+    atom save = fusion_trigger(e, "Save", 800)
+    weave_key(e, save, "matrix-save")
+    weave_fill_width(e, save)
+    weave_height(e, save, 56)
+    fusion_add(e, root, save)
+    return save
+}
+
 pulse main() -> int {
     shadow out_dir = "."
     if xprt_arg_count() > 1 { out_dir = xprt_arg_get(1) }
@@ -4862,6 +4898,223 @@ pulse main() -> int {
     check_eq("editor caret y", cxy[1], 40)
     fusion_ed_mark_clean(big)
     check_eq("editor mark clean", fusion_ed_dirty(big), 0)
+
+
+    // ---- kit virtual list: window, scroll, keyed rows,
+    // semantics, audit. 2000 rows, only the window mounts.
+    shadow ev = fusion_test_new(390, 700)
+    atom rootv = fusion_orbit(ev)
+    weave_padding(ev, rootv, 16, 16)
+    weave_gap(ev, rootv, 12)
+    fusion_set_root(ev, rootv)
+    atom vtitle = fusion_vision(ev, "Catalogue")
+    weave_typography(ev, vtitle, FUSION_FONT_TITLE,
+        FUSION_WEIGHT_SEMIBOLD)
+    ev.fg[vtitle] = ev.th_text
+    fusion_add(ev, rootv, vtitle)
+    atom vlist = fusion_virtual_list(ev, "Catalogue rows",
+        56, 280, 2, 1000)
+    shadow vi = 0
+    while vi < 2000 {
+        fusion_virtual_add(ev, vlist, f"row-{vi}",
+            f"Row {vi}", "Detail")
+        vi += 1
+    }
+    fusion_add(ev, rootv, vlist)
+    fusion_test_frame(ev)
+    check_eq("virtual total count",
+        fusion_virtual_count(ev, vlist), 2000)
+    check_eq("virtual content height",
+        fusion_virtual_content_h(ev, vlist), 2000 * 56)
+    check_eq("virtual first visible at top",
+        fusion_virtual_first_visible(ev, vlist), 0)
+    check("virtual window bounded",
+        fusion_virtual_window_count(ev, vlist) <= 11)
+    check_eq("virtual materialised equals window",
+        fusion_virtual_materialised(ev, vlist),
+        fusion_virtual_window_count(ev, vlist))
+    check("virtual materialised far below total",
+        fusion_virtual_materialised(ev, vlist) < 20)
+    check_eq("virtual semantics list count",
+        fusion_test_count_role(ev, "list"), 1)
+    check_eq("virtual semantics listitem count",
+        fusion_test_count_role(ev, "listitem"),
+        fusion_virtual_window_count(ev, vlist))
+    check("virtual semantics value selected/total",
+        fusion_test_sem_value(ev, vlist) == "-1/2000")
+    check("virtual audit clean at top",
+        fusion_test_audit_clean(ev, -1))
+    // Keyed update in place: same index, new label, no growth.
+    check_eq("virtual keyed add returns index",
+        fusion_virtual_add(ev, vlist, "row-5", "Row Five",
+            "Updated"), 5)
+    check_eq("virtual keyed add keeps total",
+        fusion_virtual_count(ev, vlist), 2000)
+    check("virtual keyed label updated",
+        fusion_virtual_label(ev, vlist, 5) == "Row Five")
+    check_eq("virtual index of key",
+        fusion_virtual_index_of_key(ev, vlist, "row-1999"),
+        1999)
+    check_eq("virtual index of missing key",
+        fusion_virtual_index_of_key(ev, vlist, "nope"), -1)
+    // Scroll deep: window follows, rows keep true offsets.
+    fusion_virtual_scroll_to(ev, vlist, 1000)
+    fusion_test_frame(ev)
+    check_eq("virtual scroll first visible",
+        fusion_virtual_first_visible(ev, vlist), 1000)
+    check_eq("virtual window first with overscan",
+        fusion_virtual_window_first(ev, vlist), 998)
+    check("virtual deep row materialised by key",
+        fusion_test_find_key(ev, "row-1002") >= 0)
+    check("virtual top row not materialised",
+        fusion_test_find_key(ev, "row-0") < 0)
+    check("virtual audit clean deep",
+        fusion_test_audit_clean(ev, -1))
+    // External scroll + per-frame sync rematerialises once.
+    fusion_scroll_by(ev, vlist, 56 * 10)
+    check_eq("virtual sync rebuilds on window move",
+        fusion_virtual_sync(ev, vlist), 1)
+    check_eq("virtual sync idle after rebuild",
+        fusion_virtual_sync(ev, vlist), 0)
+    check_eq("virtual first visible after sync",
+        fusion_virtual_first_visible(ev, vlist), 1010)
+    // End clamp: last row reachable, scroll stops at content.
+    fusion_virtual_scroll_to(ev, vlist, 99999)
+    fusion_test_frame(ev)
+    check_eq("virtual scroll clamps to max",
+        fusion_virtual_scroll_y(ev, vlist),
+        fusion_virtual_max_scroll(ev, vlist))
+    check("virtual last row materialised",
+        fusion_test_find_key(ev, "row-1999") >= 0)
+    check("virtual audit clean at end",
+        fusion_test_audit_clean(ev, -1))
+    // Selection + tap through the real input path.
+    fusion_virtual_scroll_to(ev, vlist, 0)
+    fusion_test_frame(ev)
+    atom vrow3 = fusion_test_find_key(ev, "row-3")
+    check("virtual row found for tap", vrow3 >= 0)
+    check_eq("virtual row tap event",
+        fusion_test_tap(ev, vrow3), 1003)
+    check_eq("virtual apply selects tapped row",
+        fusion_virtual_apply(ev, vlist, 1003), 3)
+    check_eq("virtual selected value",
+        fusion_virtual_selected(ev, vlist), 3)
+    check_eq("virtual apply ignores foreign event",
+        fusion_virtual_apply(ev, vlist, 42), -1)
+    fusion_test_frame(ev)
+    atom vrow3b = fusion_test_find_key(ev, "row-3")
+    check_eq("virtual selected row semantics",
+        fusion_test_sem_selected(ev, vrow3b), 1)
+    check("virtual semantics value after select",
+        fusion_test_sem_value(ev, vlist) == "3/2000")
+    // Select far away scrolls it into the window.
+    fusion_virtual_select(ev, vlist, 1500)
+    fusion_test_frame(ev)
+    check("virtual select scrolls row into window",
+        fusion_test_find_key(ev, "row-1500") >= 0)
+    check("virtual audit clean after select",
+        fusion_test_audit_clean(ev, -1))
+    // Read-only rows: no action, still listitems, row height
+    // may go below the touch target.
+    shadow er = fusion_test_new(360, 600)
+    atom rootr = fusion_orbit(er)
+    weave_padding(er, rootr, 16, 16)
+    fusion_set_root(er, rootr)
+    atom rlist = fusion_virtual_list(er, "Read only", 40,
+        200, 1, -1)
+    shadow ri = 0
+    while ri < 50 {
+        fusion_virtual_add(er, rlist, f"r-{ri}",
+            f"Entry {ri}", "")
+        ri += 1
+    }
+    fusion_add(er, rootr, rlist)
+    fusion_test_frame(er)
+    check_eq("virtual read-only listitems",
+        fusion_test_count_role(er, "listitem"),
+        fusion_virtual_window_count(er, rlist))
+    check_eq("virtual read-only apply is inert",
+        fusion_virtual_apply(er, rlist, 1000), -1)
+    check("virtual read-only audit clean",
+        fusion_test_audit_clean(er, -1))
+    // Interactive row height is floored at the touch target.
+    atom floored = fusion_virtual_list(er, "Floored", 30,
+        200, 1, 2000)
+    check_eq("virtual interactive row height floored",
+        er.step_i[floored], FUSION_MIN_TOUCH_TARGET)
+
+    // ---- geometry matrix: same scene at phone widths, text
+    // scales, RTL, themes, tablet and desktop.
+    shadow gm = fusion_matrix_new()
+    fusion_matrix_default(gm)
+    check_eq("matrix default case count",
+        fusion_matrix_count(gm), 9)
+    check("matrix names phone case",
+        fusion_matrix_name(gm, 0) == "phone-360")
+    shadow gi = 0
+    while gi < fusion_matrix_count(gm) {
+        shadow ge = fusion_matrix_begin(gm, gi)
+        atom gsave = build_matrix_scene(ge)
+        fusion_matrix_apply_text_scale(ge, gm, gi)
+        fusion_matrix_expect_inside(gm, gi, ge, gsave)
+        fusion_matrix_check(gm, gi, ge, 1000)
+        gi += 1
+    }
+    if fusion_matrix_all_passed(gm) == 0 {
+        beam fusion_matrix_report(gm)
+    }
+    check("matrix default scene passes every geometry",
+        fusion_matrix_all_passed(gm))
+    check_eq("matrix passed count",
+        fusion_matrix_passed_count(gm), 9)
+    check("matrix report names cases",
+        contains_str(fusion_matrix_report(gm),
+            "phone-390-rtl pass"))
+    // Contrast gate maths: black on white is 21:1.
+    check("contrast black on white near 21",
+        fusion_test_contrast_milli(fusion_color("#000000"),
+            fusion_color("#FFFFFF")) > 19000)
+    check("contrast same colour is 1",
+        fusion_test_contrast_milli(fusion_color("#808080"),
+            fusion_color("#808080")) == 1000)
+    // A deliberately broken scene fails its case by name:
+    // fixed 900px-wide button in a 320px phone viewport.
+    shadow badm = fusion_matrix_new()
+    fusion_matrix_add(badm, "phone-320-broken", 320, 640,
+        1000, 0, FUSION_MATRIX_DARK)
+    shadow be = fusion_matrix_begin(badm, 0)
+    atom broot = fusion_orbit(be)
+    weave_padding(be, broot, 16, 16)
+    fusion_set_root(be, broot)
+    atom bwide = fusion_trigger(be, "Too wide", 810)
+    weave_size(be, bwide, 900, 56)
+    fusion_add(be, broot, bwide)
+    check_eq("matrix broken scene fails check",
+        fusion_matrix_check(badm, 0, be, 1000), 0)
+    check_eq("matrix broken scene failed count",
+        fusion_matrix_failed_count(badm), 1)
+    check("matrix failure report names case",
+        contains_str(fusion_matrix_report(badm),
+            "phone-320-broken FAIL"))
+    check("matrix unrun case does not pass",
+        fusion_matrix_all_passed(badm) == 0)
+    // Bounds assertion gate, exact and mismatched.
+    shadow bm2 = fusion_matrix_new()
+    fusion_matrix_add(bm2, "bounds-case", 390, 700, 1000, 0,
+        FUSION_MATRIX_DARK)
+    shadow b2e = fusion_matrix_begin(bm2, 0)
+    atom b2save = build_matrix_scene(b2e)
+    fusion_test_frame(b2e)
+    check_eq("matrix expect bounds exact",
+        fusion_matrix_expect_bounds(bm2, 0, b2e, b2save,
+            fusion_abs_x(b2e, b2save),
+            fusion_abs_y(b2e, b2save),
+            b2e.w[b2save], b2e.h[b2save]), 1)
+    check_eq("matrix expect bounds mismatch recorded",
+        fusion_matrix_expect_bounds(bm2, 0, b2e, b2save,
+            0, 0, 10, 10), 0)
+    check("matrix bounds failure in report",
+        contains_str(fusion_matrix_report(bm2), "bounds"))
 
     beam f"{checks - failures}/{checks} checks passed"
     return failures
