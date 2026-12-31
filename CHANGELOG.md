@@ -7,6 +7,14 @@ and web apps.
 
 ## [Unreleased]
 
+### Fixed (Linux CI after PhageUI rename, 2026-12-31)
+
+- Wayland test compositor now expects the renamed
+  "PhageUI (desktop shell)" window title (it still checked
+  for "Fusion", failing the `linux-shell` desktop proof),
+  and the counter golden screenshot was regenerated for the
+  renamed "PhageUI Stage 1" hint text.
+
 ### Changed (renamed to PhageUI, 2026-12-31)
 
 - The framework is now named **PhageUI** (repository renamed
