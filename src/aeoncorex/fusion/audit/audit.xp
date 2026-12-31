@@ -1,4 +1,4 @@
-// audit.xp -- Fusion UI layout auditor.
+// audit.xp -- PhageUI layout auditor.
 //
 // Responsibility: after layout, walk the mounted scene (root +
 // overlay stack) and report the layout defects a human or an AI

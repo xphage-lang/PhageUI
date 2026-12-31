@@ -1,4 +1,4 @@
-// core.xp -- Fusion UI engine core: state, constants, colours, arena.
+// core.xp -- PhageUI engine core: state, constants, colours, arena.
 //
 // Responsibility: the Fusion forge (the whole engine state: flat
 // scene-graph arena of parallel arrays, framebuffer, input and

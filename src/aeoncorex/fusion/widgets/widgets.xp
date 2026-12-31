@@ -1,4 +1,4 @@
-// widgets.xp -- Fusion UI builders and weave() modifiers.
+// widgets.xp -- PhageUI builders and weave() modifiers.
 //
 // Responsibility: the builder API mirroring the .xui vocabulary
 // (SPEC.md section 3): Orbit/OrbitH/Signal/Vision/Trigger/Spacer/

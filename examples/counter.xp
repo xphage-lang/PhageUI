@@ -2,7 +2,7 @@ extern "C" {
     pulse xprt_arg_count() -> int
     pulse xprt_arg_get(i: int) -> str
 }
-// counter.xp -- Fusion UI Stage 1 counter demo.
+// counter.xp -- PhageUI Stage 1 counter demo.
 //
 // The runnable spelling of examples/counter.xui (the README target
 // API, which does not compile yet): same screen, built with the
@@ -103,7 +103,7 @@ pulse main() -> int {
     fusion_add(e, stat_b, fusion_vision(e, "Rating: 4.9"))
 
     fusion_add(e, content, fusion_spacer_weight(e, 1))
-    atom hint = fusion_vision(e, "Fusion UI Stage 1")
+    atom hint = fusion_vision(e, "PhageUI Stage 1")
     weave_foreground(e, hint, "#8A8AA3")
     weave_align(e, hint, FUSION_CENTER)
     fusion_add(e, content, hint)

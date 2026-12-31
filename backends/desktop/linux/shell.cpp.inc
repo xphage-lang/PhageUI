@@ -174,7 +174,7 @@ int run_window(Shell *s, const Options &opt) {
     Window win = XCreateSimpleWindow(
         dpy, root, 0, 0, (unsigned)win_w, (unsigned)win_h, 0,
         BlackPixel(dpy, screen), BlackPixel(dpy, screen));
-    XStoreName(dpy, win, "Fusion UI (desktop shell)");
+    XStoreName(dpy, win, "PhageUI (desktop shell)");
     XSelectInput(dpy, win,
                  ExposureMask | StructureNotifyMask | KeyPressMask |
                      ButtonPressMask | ButtonReleaseMask |

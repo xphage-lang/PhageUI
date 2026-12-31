@@ -1,4 +1,4 @@
-// resource.xp -- Fusion UI decoded-asset resource cache (P1-5).
+// resource.xp -- PhageUI decoded-asset resource cache (P1-5).
 //
 // Responsibility: the multi-asset image/texture cache policy
 // shared by the software oracle and every GPU shell: decoded

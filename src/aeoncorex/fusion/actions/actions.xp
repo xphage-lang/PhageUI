@@ -1,4 +1,4 @@
-// actions.xp -- Fusion UI named actions + keybindings.
+// actions.xp -- PhageUI named actions + keybindings.
 //
 // Responsibility: keyboard-first named actions (the GPUI/Zed
 // pattern, in Fusion's own absorb-event style). An app registers

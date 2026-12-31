@@ -1,5 +1,5 @@
 /*
- * Fusion UI — Stage 2 mobile GPU proof (Android, NativeActivity + OpenGL ES 3.0)
+ * PhageUI — Stage 2 mobile GPU proof (Android, NativeActivity + OpenGL ES 3.0)
  *
  * What this proves on a real phone:
  *   1. A pure-native activity (no Java/Kotlin code, hasCode=false) can own
@@ -16,7 +16,7 @@
  *   5. Frame timing measured every frame, shown on screen and logged
  *      (logcat tag "FusionUI") every 120 frames.
  *
- * This is a proof skeleton, NOT the Fusion UI runtime: no layout engine,
+ * This is a proof skeleton, NOT the PhageUI runtime: no layout engine,
  * no widget tree, no text shaping. The 5x7 font is a placeholder so the
  * proof is readable without a font rasteriser.
  */
@@ -940,7 +940,7 @@ void android_main(struct android_app *app) {
     app->userData = &engine;
     app->onAppCmd = on_cmd;
     app->onInputEvent = on_input;
-    LOGI("Fusion UI proof starting (NativeActivity, GLES3)");
+    LOGI("PhageUI proof starting (NativeActivity, GLES3)");
 
     while (!app->destroyRequested) {
         int events = 0;
@@ -955,5 +955,5 @@ void android_main(struct android_app *app) {
             engine_draw(&engine);
     }
     engine_term_gl(&engine);
-    LOGI("Fusion UI proof exiting");
+    LOGI("PhageUI proof exiting");
 }

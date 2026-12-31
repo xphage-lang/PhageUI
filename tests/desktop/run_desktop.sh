@@ -182,7 +182,7 @@ if command -v xvfb-run >/dev/null; then
         "$WORK/fusion-shaped" --dump-state "$WORK/x11.dump" \
             > "$WORK/x11-shell.log" 2>&1 &
         shell_pid=$!
-        "$WORK/test_x11_client" run-all "Fusion UI (desktop shell)"
+        "$WORK/test_x11_client" run-all "PhageUI (desktop shell)"
         wait $shell_pid
     '
     grep -q "clipboard paste landed (20480 bytes)" \

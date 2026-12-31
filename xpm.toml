@@ -1,7 +1,7 @@
 [package]
-name        = "fusion-ui"
+name        = "phageui"
 version     = "0.0.0"
-description = "Fusion UI - XPhage cross-platform UI framework (professional UI engine, internal development, not a release)"
+description = "PhageUI - XPhage cross-platform UI framework (professional UI engine, internal development, not a release)"
 license     = "AGPL-3.0"
 edition     = "2025"
 

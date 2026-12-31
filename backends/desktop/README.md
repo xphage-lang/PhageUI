@@ -1,11 +1,11 @@
-# Fusion desktop shell
+# PhageUI desktop shell
 
-Native window shells consuming the same Fusion display
+Native window shells consuming the same PhageUI display
 list (DL v2, kinds 0–6) as Android GLES3/Vulkan and
 WebGPU: Linux (X11 + Wayland runners sharing one core),
 macOS/AppKit and Windows/Win32. Android remains the
 product focus; this is the desktop proof slice, not a
-release — the Fusion release hold stands.
+release — the PhageUI release hold stands.
 
 ## Layout
 

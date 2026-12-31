@@ -1,4 +1,4 @@
-# Fusion UI — Specification (Stage 0)
+# PhageUI — Specification (Stage 0)
 
 Status: **Stage 0 (this spec) + Stage 1 (core engine proof) —
 internal development, not a release.** This document records the
@@ -12,9 +12,9 @@ testing); README.md "What is verified" and
 "Honest limits" are the current-state record, and §5 below stays
 as the Stage 1 limit list it was written as.
 
-Fusion UI is XPhage's own cross-platform UI framework: no JVM, no
+PhageUI is XPhage's own cross-platform UI framework: no JVM, no
 Jetpack Compose, no SwiftUI, no HTML. One `.xui` source, the same
-retained scene graph everywhere, rendered by Fusion's own engine on
+retained scene graph everywhere, rendered by PhageUI's own engine on
 each platform's native GPU API. It lives in its own repository (per
 the XPhage README), separate from the compiler.
 
@@ -40,7 +40,7 @@ Design constraints inherited from XPhage itself, non-negotiable:
 | D4 | Node storage | Flat arena: parallel arrays, node = integer id, children via first-child/next-sibling links | Cache-friendly, no pointer chasing, no reference cycles, trivially serialisable for golden tests and the future Capsid designer. (Also matches what XPhage compiles well today.) |
 | D5 | Layout | Flexbox-style box model: `Orbit` = column, `OrbitH` = row, `Mesh` = grid; padding, gap, fixed size, `weight` (flex), fill, align, justify | One mental model, already familiar from the web/Compose, expressible in `weave()` modifiers. No constraint solver (Auto Layout style) — predictable, O(n), medium curve. |
 | D6 | Text, first | **Bitmap font** (fixed-cell glyph atlas, integer scaling), ASCII first | Gets real text on screen and golden screenshots deterministic *now*, with zero shaping complexity. Honest limit: no kerning, no ligatures, no complex scripts. |
-| D7 | Text, later | Own shaping pipeline: Unicode segmentation → bidi → shaping (HarfBuzz-class problem: Bangla/Arabic/Devanagari conjuncts, reordering) → glyph atlas (SDF/MSDF) | Shaping is the hardest part of a UI engine and must not be faked. It is its own stage, after the GPU proof. Until then Fusion does **not** claim correct Bangla/Arabic rendering — bitmap ASCII only. This matters: the project's home audience writes Bangla. |
+| D7 | Text, later | Own shaping pipeline: Unicode segmentation → bidi → shaping (HarfBuzz-class problem: Bangla/Arabic/Devanagari conjuncts, reordering) → glyph atlas (SDF/MSDF) | Shaping is the hardest part of a UI engine and must not be faked. It is its own stage, after the GPU proof. Until then PhageUI does **not** claim correct Bangla/Arabic rendering — bitmap ASCII only. This matters: the project's home audience writes Bangla. |
 | D8 | `.xui` syntax | The README target API is the spec: `fusion`, `Vision`, `Trigger`, `Orbit`/`OrbitH`, `Signal`, `Mesh`, `Spacer`, `weave()` modifiers, `strand` animations, `flux` state, `emit`/`absorb` events | The target was published in the XPhage README as roadmap illustration; Stage 0 adopts it as the design contract so docs, book and compiler work converge on one API. See §3. |
 | D9 | Reference renderer | Software rasteriser (CPU framebuffer → PPM/PNG) is a permanent first-class backend | It is the golden oracle: every GPU backend must match its pixels (within stated tolerance) in screenshot tests, it runs headless in CI on every platform including BSDs, and it is the fallback where no GPU exists. "Identical pixels everywhere" is tested against it, not asserted. |
 | D10 | Animation | `strand` tweens/springs on a deterministic clock: the engine takes `now_ms` as input, never reads the wall clock internally | Deterministic frames = reproducible golden screenshots mid-animation, and testable easing. Platform shells feed real vsync time. |
@@ -192,7 +192,7 @@ is to write a counter, the syntax has failed.
   verified incl. the real widgets DL; rebuilt-wasm browser proof
   pending a current LLVM compiler + wasi-sdk), Capsid designer
   integration, mobile build in Capsid (arrives together with a
-  working Fusion, per project sequencing — no placeholder).
+  working PhageUI, per project sequencing — no placeholder).
 
 Engine module layout (Stage 1 code, split for long-term
 maintenance; canonical build list and dependency table in
@@ -263,7 +263,7 @@ acknowledged in the study plan; no Slint code or assets are used
 
 ## 4c. Font / damage / layout stage (unreleased)
 
-Slint-inspired, Fusion's own implementation (study plan:
+Slint-inspired, PhageUI's own implementation (study plan:
 `fusion-slint-study-plan.md` in the project notes; architecture
 borrowing only, no Slint code/assets):
 
@@ -373,7 +373,7 @@ P0-3 / P0-4 / P1-4 / P1-6 (Android-feasible subset) implemented,
 test-verified (563/563 unit + 57/57 flux, counter golden
 byte-identical; Capsid host simulation + oracle screenshot;
 Java compile-checked, shell C++ compile-checked against the
-NDK — no APK built or pushed in this stage, Fusion release
+NDK — no APK built or pushed in this stage, PhageUI release
 hold stands):
 
 - **Text-run contract (P0-3)**: shell-measured shaped advances
@@ -435,7 +435,7 @@ P0-1 remainder / P1-1 / P1-2 / P1-3 / P1-5 / P1-7 / P1-8
 remainder / P1-9 implemented, test-verified (654/654 unit +
 57/57 flux, counter golden byte-identical, golden matrix
 byte-exact; Capsid APK 0.1.12-capsid-mobile versionCode 28
-built, signed and badging-verified; Fusion release hold
+built, signed and badging-verified; PhageUI release hold
 stands, no release/tag):
 
 - **Scroll physics (P1-2)**: touch-history fling velocity
@@ -559,7 +559,7 @@ stands, no release/tag):
   embedding is for desktop/web shells with no platform
   shaper to borrow. Phone proof of the fixed bridge + colour
   emoji pending the next APK (no APK/push/release in this
-  stage; Fusion release hold stands).
+  stage; PhageUI release hold stands).
 
 Honest remaining (P2/P3/future): HarfBuzz shaping inside the
 engine (platform shell shapes today; desktop kind-6
@@ -611,7 +611,7 @@ counter golden byte-exact):
   with a 2,000-row keyed virtual list, loan stepper, primary
   action) rendered headlessly with a clean audit.
 
-Honest limits unchanged: no Fusion release (stable Android +
+Honest limits unchanged: no PhageUI release (stable Android +
 web first), phone visual proof of the newest controls
 pending, `.xui` live preview not built, semantics bounds
 untransformed, single-key action chords, editor byte columns

@@ -1,35 +1,35 @@
-# Fusion UI engine modules
+# PhageUI engine modules
 
 ## Realm folder structure
 
-Folders mirror the realm path `AeonCoreX::Fusion::<Module>`
+Folders mirror the realm path `AeonCoreX::PhageUI::<Module>`
 (lowercase on disk, PascalCase in code):
 
 ```
 src/aeoncorex/fusion/fusion.xp          index (no code)
-src/aeoncorex/fusion/font/font.xp       AeonCoreX::Fusion::Font
-src/aeoncorex/fusion/core/core.xp       AeonCoreX::Fusion::Core
-src/aeoncorex/fusion/widgets/widgets.xp AeonCoreX::Fusion::Widgets
-src/aeoncorex/fusion/text/text.xp       AeonCoreX::Fusion::Text
-src/aeoncorex/fusion/layout/layout.xp   AeonCoreX::Fusion::Layout
-src/aeoncorex/fusion/input/input.xp     AeonCoreX::Fusion::Input
+src/aeoncorex/fusion/font/font.xp       AeonCoreX::PhageUI::Font
+src/aeoncorex/fusion/core/core.xp       AeonCoreX::PhageUI::Core
+src/aeoncorex/fusion/widgets/widgets.xp AeonCoreX::PhageUI::Widgets
+src/aeoncorex/fusion/text/text.xp       AeonCoreX::PhageUI::Text
+src/aeoncorex/fusion/layout/layout.xp   AeonCoreX::PhageUI::Layout
+src/aeoncorex/fusion/input/input.xp     AeonCoreX::PhageUI::Input
 src/aeoncorex/fusion/animation/animation.xp
-src/aeoncorex/fusion/render/render.xp   AeonCoreX::Fusion::Render
-src/aeoncorex/fusion/resource/resource.xp AeonCoreX::Fusion::Resource
-src/aeoncorex/fusion/kit/kit.xp           AeonCoreX::Fusion::Kit
-src/aeoncorex/fusion/semantics/semantics.xp AeonCoreX::Fusion::Semantics
-src/aeoncorex/fusion/actions/actions.xp   AeonCoreX::Fusion::Actions
-src/aeoncorex/fusion/editor/editor.xp     AeonCoreX::Fusion::Editor
-src/aeoncorex/fusion/audit/audit.xp       AeonCoreX::Fusion::Audit
-src/aeoncorex/fusion/testing/testing.xp   AeonCoreX::Fusion::Testing
+src/aeoncorex/fusion/render/render.xp   AeonCoreX::PhageUI::Render
+src/aeoncorex/fusion/resource/resource.xp AeonCoreX::PhageUI::Resource
+src/aeoncorex/fusion/kit/kit.xp           AeonCoreX::PhageUI::Kit
+src/aeoncorex/fusion/semantics/semantics.xp AeonCoreX::PhageUI::Semantics
+src/aeoncorex/fusion/actions/actions.xp   AeonCoreX::PhageUI::Actions
+src/aeoncorex/fusion/editor/editor.xp     AeonCoreX::PhageUI::Editor
+src/aeoncorex/fusion/audit/audit.xp       AeonCoreX::PhageUI::Audit
+src/aeoncorex/fusion/testing/testing.xp   AeonCoreX::PhageUI::Testing
 ```
 
 Honest note: the folders mirror the realm, but the files do not
-yet carry a file-scope `realm AeonCoreX::Fusion::...`
+yet carry a file-scope `realm AeonCoreX::PhageUI::...`
 declaration -- that would namespace every `fusion_*` pulse and
 break the `.xui` lowering, the Android shell and every app
 calling the flat API. The declaration lands when the compiler
-gains a `use AeonCoreX::Fusion::*`-style import for library
+gains a `use AeonCoreX::PhageUI::*`-style import for library
 consumers; until then the folder tree is the structure contract.
 
 The engine is plain XPhage split by responsibility. XPhage has no
@@ -72,7 +72,7 @@ builds unchanged on every backend/target.
 | --- | --- | --- |
 | `src/aeoncorex/fusion/fusion.xp` | Index only, no code: module map + build command. Kept in the build list so it cannot rot. | — |
 | `src/aeoncorex/fusion/font/font.xp` | Generated SDF glyph atlas + proportional metrics: Inter Regular/Medium/SemiBold (UI) + DejaVu Sans Mono (code), 20×24 distance cells, per-glyph advance/bearing + GPOS kerning, ASCII 32–126 (`tools/gen_font.py`, sources+licences in `assets/fonts/`; do not edit by hand). `fusion_font_build`, `fusion_font_sdf`, `fusion_font_advance`, `fusion_font_kern`, `fusion_font_face`. | — |
-| `src/aeoncorex/fusion/core/core.xp` | `Fusion` forge (whole engine state), `FUSION_*` constants, packed colours, node arena + lifecycle (dispose/free-list/generation handles/keyed reconciliation/mount-dispose hooks), dirty invalidation + mutation batching + perf counters, theme/nav/overlay/state, the two `extern "C"` xprt primitives. | font |
+| `src/aeoncorex/fusion/core/core.xp` | `PhageUI` forge (whole engine state), `FUSION_*` constants, packed colours, node arena + lifecycle (dispose/free-list/generation handles/keyed reconciliation/mount-dispose hooks), dirty invalidation + mutation batching + perf counters, theme/nav/overlay/state, the two `extern "C"` xprt primitives. | font |
 | `src/aeoncorex/fusion/widgets/widgets.xp` | Builder API mirroring the `.xui` vocabulary: Orbit/OrbitH/Signal/Vision/Trigger/Spacer/Scroll, text field/toggle/slider/image + accessors, all `weave_*` modifiers, plus the professional set (checkbox/radio/progress/chip/avatar/badge/divider/search/app bar/tabs/lazy list/overlays/icon glyphs/async states/pickers/multi-asset images), `weave_key`/mount/dispose hook weaves; setters/weaves mark dirty via core `fusion_touch`. | core, input (caret re-clamp on programmatic text set) |
 | `src/aeoncorex/fusion/text/text.xp` | Proportional text measurement (advance+kerning, face/weight/family), word-aware wrap, SDF glyph-run drawing (oracle + DL), node text paint (wrap/ellipsis/clip), cluster segmentation/bidi-lite, P0-3 shell-measured metrics cache + request queue, P0-4 spans/XPhage highlighter/editor line geometry. | core, font, render (`fusion_set_pixel` sink) |
 | `src/aeoncorex/fusion/layout/layout.xp` | Deterministic integer flex/box layout, `fusion_measure` min/preferred/max constraint protocol (overlay sizing + weight-shrink floors consume it), clean-subtree measure/arrange cache skips + layout signature guard, scroll clamping + overscroll offset, split-panel pane sizing with min floors, overlay placement, RTL mirroring, safe-area insets, composed-Trigger container layout (a Trigger with children, e.g. virtual-list rows, arranges them; a childless Trigger stays a leaf button). | core, text, input (caret re-clamp after layout) |

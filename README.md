@@ -1,8 +1,8 @@
-# Fusion UI
+# PhageUI
 
 XPhage's own cross-platform UI framework — no JVM, no Jetpack
 Compose, no SwiftUI, no HTML. One `.xui` source, a retained scene
-graph, and Fusion's own rendering engine on each platform's native
+graph, and PhageUI's own rendering engine on each platform's native
 GPU API. This is its own repository, separate from the
 [XPhage compiler](https://github.com/xphage-lang/XPhage), as the
 compiler README planned.
@@ -13,7 +13,7 @@ retained scene graph, professional widget + kit control sets,
 compiler-native `.xui` lowering, semantics/a11y tree, actions +
 keybindings, editor core, headless testing + layout audit, and
 Android GLES3/Vulkan, Linux desktop Vulkan and WebGPU backends
-behind one display list. There is no Fusion release yet, and none
+behind one display list. There is no PhageUI release yet, and none
 is cut until a stable version builds real Android and web apps
 (phone visual proof of the newest controls is still pending).
 The Android app is now the XPhage engine itself
@@ -36,7 +36,7 @@ Real-phone proof (user device, 60 FPS): the XPhage engine scene
 rendered through the display-list GLES3 backend — counter, text
 field, toggle, slider, procedural image and scroll list.
 
-[![Fusion UI phone proof](docs/assets/fusion-ui-phone-proof.gif)](docs/assets/fusion-ui-phone-proof.mp4)
+[![PhageUI phone proof](docs/assets/fusion-ui-phone-proof.gif)](docs/assets/fusion-ui-phone-proof.mp4)
 
 [Watch the full phone proof video (MP4)](docs/assets/fusion-ui-phone-proof.mp4)
 
@@ -401,7 +401,7 @@ skipped for clean subtrees).
 - `src/MODULES.md` — engine module map + canonical build list.
 - `src/aeoncorex/fusion/fusion.xp` — engine index (no code; module map + build
   command, kept in every build so it cannot rot).
-- `src/aeoncorex/fusion/core/core.xp` — `Fusion` forge, constants, colours, node arena + lifecycle/reconciliation/invalidation.
+- `src/aeoncorex/fusion/core/core.xp` — `PhageUI` forge, constants, colours, node arena + lifecycle/reconciliation/invalidation.
 - `src/aeoncorex/fusion/widgets/widgets.xp` — builders + `weave_*` modifiers.
 - `src/aeoncorex/fusion/text/text.xp` — text measure / wrap / paint text.
 - `src/aeoncorex/fusion/layout/layout.xp` — flex/box layout.
@@ -427,9 +427,9 @@ skipped for clean subtrees).
 - [examples/kit.xui](examples/kit.xui) / `examples/kit_demo.xp` — kit controls in `.xui` and builder-API form.
 - `examples/library_app.xp` — professional library catalogue screen (segmented, search, keyed virtual list, stepper) with headless screenshot + audit.
 - `examples/web/` — web demo (WebGPU display list with loud software fallback; see its README).
-- `examples/website/` — the XPhage landing page as a responsive Fusion scene (stacked compact layout on phones, desktop hero on wide screens), native screenshot + browser WebAssembly build + single-file share packer; see its README.
+- `examples/website/` — the XPhage landing page as a responsive PhageUI scene (stacked compact layout on phones, desktop hero on wide screens), native screenshot + browser WebAssembly build + single-file share packer; see its README.
 - `backends/` — Vulkan core + Android shell, Linux desktop shell, WebGPU renderer (each with its own README and proof levels); `tools/` — `.xui` test-oracle compiler + font generator.
-- `CHANGELOG.md` — unreleased change log; no Fusion release is cut from it yet (see the hold above).
+- `CHANGELOG.md` — unreleased change log; no PhageUI release is cut from it yet (see the hold above).
 - `android/` — engine-on-GPU APK build (`build-apk.sh`): XPhage app (`app_xp/main.xp`) + thin GLES3 shell (`app/src/main/cpp/shell.cpp.inc`); `main.c` is the retired Stage 2 skeleton proof.
 - `tests/test_fusion.xp`, `tests/run_tests.sh`, `tests/golden/` —
   assertions + golden screenshot.

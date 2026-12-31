@@ -1,4 +1,4 @@
-// semantics.xp -- Fusion UI derived semantics tree.
+// semantics.xp -- PhageUI derived semantics tree.
 //
 // Responsibility: derive a flat, depth-annotated semantics
 // snapshot from the mounted scene (root + overlay stack) each

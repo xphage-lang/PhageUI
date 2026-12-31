@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fusion UI — WebAssembly demo</title>
+<title>PhageUI — WebAssembly demo</title>
 <style>
   body { margin: 0; background: #0b0b12; color: #e8e8f0;
          font-family: system-ui, sans-serif; text-align: center; }
@@ -17,7 +17,7 @@
   #gpu { display: none; }
   /* The browser IME anchor: a real textarea the platform
      input method composes into, positioned over the focused
-     Fusion text field so the candidate window lands there.
+     PhageUI text field so the candidate window lands there.
      Invisible (the engine paints text + preedit), but never
      display:none -- IMEs refuse hidden editors. */
   #ime { position: absolute; opacity: 0.01; color: transparent;
@@ -30,18 +30,18 @@
 </style>
 </head>
 <body>
-<h1>Fusion UI in your browser</h1>
-<p>Declarative <code>widgets.xui</code> + the Fusion engine, compiled by
+<h1>PhageUI in your browser</h1>
+<p>Declarative <code>widgets.xui</code> + the PhageUI engine, compiled by
    XPhage to WebAssembly. Tap the + / − buttons, toggle, slider, or a
    text field and type (browser IME included) — flux re-renders bound
    views, no JavaScript UI code.<br>
    Backend: <a href="?backend=webgpu">WebGPU display list</a> ·
    <a href="?backend=software">software rasteriser (PNG)</a></p>
 <div id="stage">
-  <img id="screen" alt="Fusion widgets screen" width="420" height="760">
+  <img id="screen" alt="PhageUI widgets screen" width="420" height="760">
   <canvas id="gpu" width="420" height="760"></canvas>
   <textarea id="ime" rows="1" autocomplete="off" autocapitalize="off"
-            spellcheck="false" aria-label="Fusion text input"></textarea>
+            spellcheck="false" aria-label="PhageUI text input"></textarea>
 </div>
 <div id="status">loading fusion_web.wasm…</div>
 <script src="wasi_shim.js"></script>

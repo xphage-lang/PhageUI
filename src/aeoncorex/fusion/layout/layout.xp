@@ -1,4 +1,4 @@
-// layout.xp -- Fusion UI flex/box layout.
+// layout.xp -- PhageUI flex/box layout.
 //
 // Responsibility: deterministic integer geometry for the retained
 // tree. Orbit stacks vertically, OrbitH horizontally, Signal is a

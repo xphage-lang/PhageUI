@@ -1,4 +1,4 @@
-// text.xp -- Fusion UI text measurement, wrapping and text paint.
+// text.xp -- PhageUI text measurement, wrapping and text paint.
 //
 // Responsibility: measuring Vision/Trigger text against the
 // proportional SDF font metrics (Inter UI faces + mono code face,

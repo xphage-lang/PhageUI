@@ -1,4 +1,4 @@
-# Fusion Display List Specification
+# PhageUI Display List Specification
 
 Version: **2** (`FUSION_DL_VERSION` in
 `src/aeoncorex/fusion/core/core.xp`). Android GLES3 is the
@@ -26,7 +26,7 @@ DirectWrite).
 
 ## Contract
 
-Paint emits parallel arrays on the `Fusion` forge: kind, rect,
+Paint emits parallel arrays on the `PhageUI` forge: kind, rect,
 radius, colour/colour2, alpha, seed, text, clip rect, and an
 affine matrix, captured at emit time. A shell implementing
 version N must refuse any other version loudly

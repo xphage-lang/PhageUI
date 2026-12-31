@@ -1,4 +1,4 @@
-// input.xp -- Fusion UI pointer and keyboard-focus input.
+// input.xp -- PhageUI pointer and keyboard-focus input.
 //
 // Responsibility: hit-testing (deepest focusable widget, later
 // siblings on top), hover/pressed/focus state, click/drag semantics

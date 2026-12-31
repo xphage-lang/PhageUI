@@ -1,4 +1,4 @@
-// render.xp -- Fusion UI software rasteriser, paint, screenshots.
+// render.xp -- PhageUI software rasteriser, paint, screenshots.
 //
 // Responsibility: the software backend and golden oracle (SPEC.md
 // D9): alpha blending, rounded-rect fills, clip intersection,

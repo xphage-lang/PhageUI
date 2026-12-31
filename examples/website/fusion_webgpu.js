@@ -1,4 +1,4 @@
-// fusion_webgpu.js -- Fusion UI WebGPU display-list renderer.
+// fusion_webgpu.js -- PhageUI WebGPU display-list renderer.
 //
 // Consumes the same DL v2 (docs/dl-spec.md, kinds 0..6) as the
 // Android GLES3/Vulkan shells and the desktop Vulkan shell,

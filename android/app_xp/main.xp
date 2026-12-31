@@ -1,4 +1,4 @@
-// main.xp -- Fusion UI Android app, written in XPhage.
+// main.xp -- PhageUI Android app, written in XPhage.
 //
 // This is the real engine on the phone: the scene below is built
 // with the Fusion builder API, laid out / hit-tested / painted by

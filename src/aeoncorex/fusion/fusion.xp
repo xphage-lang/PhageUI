@@ -1,4 +1,4 @@
-// fusion.xp -- Fusion UI engine index. This file contains no code.
+// fusion.xp -- PhageUI engine index. This file contains no code.
 //
 // The engine is split into modules (one responsibility each, header
 // in every file); XPhage has no include/import mechanism for this

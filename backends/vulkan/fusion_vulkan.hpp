@@ -1,4 +1,4 @@
-// fusion_vulkan.hpp -- Fusion UI Vulkan presentation backend.
+// fusion_vulkan.hpp -- PhageUI Vulkan presentation backend.
 //
 // One header, no link-time Vulkan dependency: libvulkan is
 // dlopen()ed and every entry point resolved at runtime, so a
@@ -131,7 +131,7 @@ class Renderer {
         if (!load_library()) return false;
         VkApplicationInfo app{};
         app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
-        app.pApplicationName = "Fusion UI";
+        app.pApplicationName = "PhageUI";
         app.applicationVersion = VK_MAKE_VERSION(0, 1, 0);
         app.pEngineName = "Fusion";
         app.apiVersion = VK_API_VERSION_1_0;

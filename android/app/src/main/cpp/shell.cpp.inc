@@ -1,4 +1,4 @@
-// shell.cpp.inc -- Fusion UI Android shell (thin platform layer).
+// shell.cpp.inc -- PhageUI Android shell (thin platform layer).
 //
 // This file is APPENDED to the C++ the XPhage transpiler emits for
 // android/app_xp/main.xp + the engine modules (see build-apk.sh),

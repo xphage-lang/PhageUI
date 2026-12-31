@@ -2,7 +2,7 @@ extern "C" {
     pulse xprt_arg_count() -> int
     pulse xprt_arg_get(i: int) -> str
 }
-// flux_counter.xp -- Fusion UI reactive-state counter demo.
+// flux_counter.xp -- PhageUI reactive-state counter demo.
 //
 // The flux/emit/absorb spelling of examples/counter.xp: state lives
 // in a real `flux` variable, Trigger taps `emit`, `absorb` handlers

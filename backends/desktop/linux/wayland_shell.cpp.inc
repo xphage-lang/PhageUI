@@ -436,7 +436,7 @@ int run_wayland(Shell *s, const Options &opt) {
     xdg_surface_add_listener(r.xdg_surf, &kXdgSurfaceListener, &r);
     r.toplevel = xdg_surface_get_toplevel(r.xdg_surf);
     xdg_toplevel_add_listener(r.toplevel, &kToplevelListener, &r);
-    xdg_toplevel_set_title(r.toplevel, "Fusion UI (desktop shell)");
+    xdg_toplevel_set_title(r.toplevel, "PhageUI (desktop shell)");
     xdg_toplevel_set_app_id(r.toplevel, "fusion-ui.desktop");
     wl_surface_commit(r.surface);
     // Wait for the first configure before presenting.

@@ -22,7 +22,7 @@
   #gpu { display: none; }
   /* The browser IME anchor: a real textarea the platform
      input method composes into, positioned over the focused
-     Fusion text field so the candidate window lands there.
+     PhageUI text field so the candidate window lands there.
      Invisible (the engine paints text + preedit), but never
      display:none -- IMEs refuse hidden editors. */
   #ime { position: absolute; opacity: 0.01; color: transparent;
@@ -40,13 +40,13 @@
 </head>
 <body>
 <div id="stage">
-  <img id="screen" alt="XPhage website, rendered by Fusion UI" width="1440" height="900">
+  <img id="screen" alt="XPhage website, rendered by PhageUI" width="1440" height="900">
   <canvas id="gpu" width="1440" height="900"></canvas>
   <textarea id="ime" rows="1" autocomplete="off" autocapitalize="off"
-            spellcheck="false" aria-label="Fusion text input"></textarea>
+            spellcheck="false" aria-label="PhageUI text input"></textarea>
 </div>
-<p style="color:#6B7280;font-size:0.85rem;margin:0.75rem 1rem 0">This page is a Fusion UI scene compiled by XPhage to WebAssembly - no HTML UI. Backend: <a href="?backend=webgpu">WebGPU</a> - <a href="?backend=software">software rasteriser</a></p>
-<div id="status">loading the XPhage website (Fusion UI, WebAssembly)…</div>
+<p style="color:#6B7280;font-size:0.85rem;margin:0.75rem 1rem 0">This page is a PhageUI scene compiled by XPhage to WebAssembly - no HTML UI. Backend: <a href="?backend=webgpu">WebGPU</a> - <a href="?backend=software">software rasteriser</a></p>
+<div id="status">loading the XPhage website (PhageUI, WebAssembly)…</div>
 <script src="wasi_shim.js"></script>
 <script type="module">
 import { FusionWebGpu, parseDl } from './fusion_webgpu.js';

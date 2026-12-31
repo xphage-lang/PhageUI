@@ -1,11 +1,11 @@
-# Fusion Vulkan backend
+# PhageUI Vulkan backend
 
-Real Vulkan presentation for the Fusion display list
+Real Vulkan presentation for the PhageUI display list
 (`docs/dl-spec.md` v2, kinds 0–6: rect, gradient, SDF glyph,
 scroll fade, SDF shadow, decoded image, shaped cluster with
 colour emoji), selectable on Android with GLES3 retained as
 the default and the loud fallback. No copied code; the
-shaders are a port of Fusion's own GLES3 shell shader.
+shaders are a port of PhageUI's own GLES3 shell shader.
 
 ## Layout
 
@@ -86,5 +86,5 @@ falls back loudly (`UnsatisfiedLinkError` is caught).
 - **Not yet proven:** on-device Android swapchain
   presentation (needs the Vulkan APK on a real phone: first
   frame, IME pan, resize/rotation, shaped Bangla/emoji,
-  FPS). No Fusion release is implied — the release hold
+  FPS). No PhageUI release is implied — the release hold
   stands.

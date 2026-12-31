@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """xui_compile.py -- .xui declarative syntax -> builder-API XPhage (.xp).
 
-Prototype compiler for the Fusion UI Stage 4 lowering (SPEC.md D8).
+Prototype compiler for the PhageUI Stage 4 lowering (SPEC.md D8).
 Vocabulary and spellings follow the vision book (Ch. 16-18) and the
 main README Fusion section, which are the design contract; this tool
 lowers the subset below to the Stage 1 builder API in src/aeoncorex/fusion/widgets/widgets.xp

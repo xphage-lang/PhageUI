@@ -1,11 +1,11 @@
-# Fusion WebGPU backend
+# PhageUI WebGPU backend
 
-WebGPU presentation for the Fusion display list
+WebGPU presentation for the PhageUI display list
 (`docs/dl-spec.md` v2, kinds 0–6: rect, gradient, SDF glyph,
 scroll fade, SDF shadow, decoded image, shaped cluster with
 colour emoji), selectable in the web demo with the software
 rasteriser retained as the loud fallback. No copied code; the
-WGSL is a port of Fusion's own GLES3 shell shader (the same
+WGSL is a port of PhageUI's own GLES3 shell shader (the same
 port the Vulkan backend made to GLSL/SPIR-V).
 
 ## Layout
@@ -94,5 +94,5 @@ them against these canonical files.
   page now names that and falls back loudly instead of
   claiming WebGPU), an LLVM-backend-built module on this
   host (memory), and registered asset fonts on web
-  (system fallback, named in the page). No Fusion release
+  (system fallback, named in the page). No PhageUI release
   is implied — the release hold stands.

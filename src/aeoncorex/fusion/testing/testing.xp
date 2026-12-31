@@ -1,4 +1,4 @@
-// testing.xp -- Fusion UI headless test harness.
+// testing.xp -- PhageUI headless test harness.
 //
 // Responsibility: drive a Fusion scene with no window, no GPU
 // and no wall clock -- build the tree with the normal builders,

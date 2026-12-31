@@ -1,6 +1,6 @@
-# XPhage website (Fusion UI)
+# XPhage website (PhageUI)
 
-The XPhage landing page as a real Fusion UI scene — no HTML UI.
+The XPhage landing page as a real PhageUI scene — no HTML UI.
 One responsive scene (`website_scene.xp`, clean professional
 light theme) rendered three ways. The scene branches on the
 stage width: the desktop two-column hero at 1200+ logical px,

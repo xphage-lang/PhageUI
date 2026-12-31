@@ -207,7 +207,7 @@ inline int run_text_test(Shell *s, const char *ppm_path) {
     NSMenuItem *appItem = [[NSMenuItem alloc] init];
     [menubar addItem:appItem];
     NSMenu *appMenu = [[NSMenu alloc] init];
-    [appMenu addItemWithTitle:@"Quit Fusion UI"
+    [appMenu addItemWithTitle:@"Quit PhageUI"
                        action:@selector(terminate:)
                 keyEquivalent:@"q"];
     appItem.submenu = appMenu;
@@ -306,7 +306,7 @@ inline int run_text_test(Shell *s, const char *ppm_path) {
                                           styleMask:style
                                             backing:NSBackingStoreBuffered
                                               defer:NO];
-    _window.title = @"Fusion UI (macOS shell)";
+    _window.title = @"PhageUI (macOS shell)";
     _window.contentView = _view;
     _window.minSize = NSMakeSize(210, 380);
     [_window center];

@@ -1,7 +1,7 @@
 // counter.xui -- TARGET API (roadmap, not runnable today).
 //
 // This is the .xui spelling of examples/counter.xp, adopted from the
-// XPhage README Fusion UI section as the design contract (SPEC.md
+// XPhage README PhageUI section as the design contract (SPEC.md
 // D8). Stage 1 proves the engine underneath through the builder API;
 // Stage 4 lowers this syntax to exactly those builder calls. Do not
 // document this file as working code until that stage lands.

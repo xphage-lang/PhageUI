@@ -52,7 +52,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Fusion UI Android bridge activity.
+ * PhageUI Android bridge activity.
  *
  * The app itself is the XPhage engine in native code drawn by
  * a GLSurfaceView (GLES3 display list). This is a REGULAR
@@ -351,7 +351,7 @@ public class FusionActivity extends Activity {
 
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(13, 13, 26));
-        root.setContentDescription("Fusion UI");
+        root.setContentDescription("PhageUI");
 
         // Backend selection: GLES3 is the default and the
         // fallback. Vulkan only when the build stamps
@@ -1431,7 +1431,7 @@ public class FusionActivity extends Activity {
                                     AccessibilityNodeInfo.obtain(decor);
                             info.setClassName(
                                     "android.widget.FrameLayout");
-                            info.setContentDescription("Fusion UI");
+                            info.setContentDescription("PhageUI");
                             Rect bounds = new Rect();
                             decor.getGlobalVisibleRect(bounds);
                             info.setBoundsInScreen(bounds);

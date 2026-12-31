@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fusion UI Android — manual APK build, no Gradle.
+# PhageUI Android — manual APK build, no Gradle.
 #
 # The app + engine are XPhage (app_xp/main.xp + ../src/*.xp): the
 # transpiler emits one C++ TU, the thin GLES3 shell
@@ -141,14 +141,14 @@ if [ "${APP_CAPSID:-0}" = "1" ]; then
     MANIFEST="$WORK/AndroidManifest.xml"
     sed -e 's/android:versionCode="12"/android:versionCode="33"/' \
         -e 's/android:versionName="0.1.11-proof"/android:versionName="0.1.17-capsid-mobile"/' \
-        -e 's/android:label="Fusion UI Proof"/android:label="Capsid"/' \
+        -e 's/android:label="PhageUI Proof"/android:label="Capsid"/' \
         -e 's/package="org.aeoncorex.fusionui.proof"/package="org.aeoncorex.capsid"/' \
         app/src/main/AndroidManifest.xml > "$MANIFEST"
 elif [ "${APP_XUI:-0}" = "1" ]; then
     MANIFEST="$WORK/AndroidManifest.xml"
     sed -e 's/android:versionCode="12"/android:versionCode="15"/' \
         -e 's/android:versionName="0.1.11-proof"/android:versionName="0.1.14-xui-proof"/' \
-        -e 's/android:label="Fusion UI Proof"/android:label="Fusion .xui Proof"/' \
+        -e 's/android:label="PhageUI Proof"/android:label="Fusion .xui Proof"/' \
         app/src/main/AndroidManifest.xml > "$MANIFEST"
 fi
 if [ "$BACKEND" = "vulkan" ]; then

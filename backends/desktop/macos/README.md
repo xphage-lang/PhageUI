@@ -1,10 +1,10 @@
-# Fusion desktop shell — macOS
+# PhageUI desktop shell — macOS
 
-AppKit window shell consuming the same Fusion display list
+AppKit window shell consuming the same PhageUI display list
 (DL v2, kinds 0–6) as Android GLES3/Vulkan, WebGPU and the
 Linux desktop shell. Android remains the product focus;
 this is the macOS desktop proof slice, not a release — the
-Fusion release hold stands.
+PhageUI release hold stands.
 
 ## Layout
 
@@ -149,5 +149,5 @@ in points.
   feel with a real input method, clipboard round-trip with
   other apps, trackpad scroll feel), a `.app` bundle /
   signing / notarisation, and presentation on Intel Macs
-  (the XPhage toolchain ships macOS arm64 only). No Fusion
+  (the XPhage toolchain ships macOS arm64 only). No PhageUI
   release is implied.

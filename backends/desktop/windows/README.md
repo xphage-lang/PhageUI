@@ -1,10 +1,10 @@
-# Fusion desktop shell — Windows (Win32 + Vulkan)
+# PhageUI desktop shell — Windows (Win32 + Vulkan)
 
-Native Win32 window shell consuming the same Fusion
+Native Win32 window shell consuming the same PhageUI
 display list (DL v2, kinds 0–6) as Android GLES3/Vulkan,
 Linux/X11, macOS/AppKit and WebGPU. Android remains the
 product focus; this is the desktop proof slice, not a
-release — the Fusion release hold stands.
+release — the PhageUI release hold stands.
 
 ## Layout
 

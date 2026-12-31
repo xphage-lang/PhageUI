@@ -1,4 +1,4 @@
-# Fusion UI — Android engine-on-GPU (Stage 4)
+# PhageUI — Android engine-on-GPU (Stage 4)
 
 **Regular Activity + GLSurfaceView (OpenGL ES 3.0) + a real
 EditText overlay for the system IME (Gboard)**, no Gradle.
@@ -20,7 +20,7 @@ emits a display list the shell draws as GPU triangles.
 2. Tap it and allow "install unknown apps" for your file manager/browser
    if Android asks. It is **debug-signed** (standard `androiddebugkey`),
    so Play Protect may warn — this is expected for a sideloaded proof.
-3. Open **Fusion UI Proof**. You should see:
+3. Open **PhageUI Proof**. You should see:
    - `FUSION UI` header with a rotated purple **SDF** chip,
      `XPHAGE ENGINE - GLES3 GPU` subtitle,
    - tap counter card (SDF drop shadow) + purple **TAP BUTTON**,

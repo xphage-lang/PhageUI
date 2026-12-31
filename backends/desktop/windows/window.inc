@@ -386,7 +386,7 @@ inline int run_window(Shell *s, const Options &opt) {
     RECT rect{0, 0, opt.win_w, opt.win_h};
     AdjustWindowRectEx(&rect, WS_OVERLAPPEDWINDOW, FALSE, 0);
     s->hwnd = CreateWindowExW(
-        0, wc.lpszClassName, L"Fusion UI (Windows shell)",
+        0, wc.lpszClassName, L"PhageUI (Windows shell)",
         WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
         rect.right - rect.left, rect.bottom - rect.top, nullptr,
         nullptr, inst, s);

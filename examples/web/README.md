@@ -1,7 +1,7 @@
-# Fusion web demo (WebAssembly)
+# PhageUI web demo (WebAssembly)
 
 The declarative [`../widgets.xui`](../widgets.xui) screen and the
-Fusion engine, compiled by XPhage itself to a `wasm32-wasi`
+PhageUI engine, compiled by XPhage itself to a `wasm32-wasi`
 module and run in the browser. No JavaScript UI: the JS shell
 only hosts the module (a minimal WASI shim over an in-memory
 filesystem), presents the frame, and forwards pointer, keyboard,
@@ -56,7 +56,7 @@ HTTP — browsers will not `fetch()` a `.wasm` from `file://`.
 
 ## How it works
 
-- `web_main.xp0` holds the engine state in a `flux app: Fusion`,
+- `web_main.xp0` holds the engine state in a `flux app: PhageUI`,
   builds the lowered screen in `main()`, renders `frame.png`
   (software), `frame.dl`/`atlas.bin`/`images.txt` (WebGPU), and
   exports the shell bridge: `web_pointer`, `web_key`,

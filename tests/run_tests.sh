@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fusion UI Stage 1 test runner: unit assertions + golden screenshot.
+# PhageUI Stage 1 test runner: unit assertions + golden screenshot.
 # Needs an XPhage compiler binary: $XPHAGE, else the sibling checkout
 # build used in development, else `xphage` on PATH.
 set -eu

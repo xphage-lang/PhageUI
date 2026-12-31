@@ -1,11 +1,18 @@
 # Changelog
 
-All notable changes to Fusion UI. Fusion is in internal
-development: there is no Fusion release yet, and none is cut
+All notable changes to PhageUI. PhageUI is in internal
+development: there is no PhageUI release yet, and none is cut
 from this changelog until a stable version builds real Android
 and web apps.
 
 ## [Unreleased]
+
+### Changed (renamed to PhageUI, 2026-12-31)
+
+- The framework is now named **PhageUI** (repository renamed
+  from `fusion-ui` to `PhageUI`, package name `phageui`).
+  Code identifiers (`fusion_*` pulses, the `Fusion` forge,
+  `.xui`, `flux`) are unchanged for compatibility.
 
 ### Fixed (Linux CI build, 2026-12-31)
 
@@ -118,7 +125,7 @@ and web apps.
 ### Added (responsive website + content-height stage sizing, 2026-12-31)
 
 - `examples/website/`: the XPhage landing page is now a real
-  responsive Fusion scene. Below 1200 logical px it renders a
+  responsive PhageUI scene. Below 1200 logical px it renders a
   single stacked column (simplified nav, stacked hero/CTAs,
   full-width code window and feature cards, 2x2 stats)
   instead of the fixed 1440x900 desktop stage shrunk to phone
@@ -143,7 +150,7 @@ and web apps.
   1440x1020; phone stage 399x1764 logical, scrollable,
   readable type; desktop stage fitted to 1440x870.
 
-### Added (Fusion web backend complete: rebuilt wasm, IME, clipboard, metrics, 2026-12-31)
+### Added (PhageUI web backend complete: rebuilt wasm, IME, clipboard, metrics, 2026-12-31)
 
 - Rebuilt `examples/web/fusion_web.wasm` (1.17 MB stripped)
   with the current engine and the full shell bridge exported
@@ -220,7 +227,7 @@ and web apps.
   2026-12-31 (Apple Paravirtual device, swapchain
   presentation, CoreText Bengali/emoji ink + colour
   counts). Proof levels and honest limits in
-  `backends/desktop/macos/README.md`. No Fusion release
+  `backends/desktop/macos/README.md`. No PhageUI release
   (hold stands).
 ### Added (kit virtual list, geometry-matrix testing)
 
@@ -250,7 +257,7 @@ and web apps.
   MODULES and examples; the canonical build list in
   `examples/widgets.xui` completed.
 - Tests 849 -> 902, flux 57/57, golden screenshots
-  byte-exact. No Fusion release (hold: stable Android + web;
+  byte-exact. No PhageUI release (hold: stable Android + web;
   phone visual proof still pending).
 
 ### Added (semantics, actions, editor core, anchored tooltip, .xui kit, 2026-12-31)
@@ -300,7 +307,7 @@ and web apps.
   xui_compile.py, fusion.xp, README, examples, android/web/
   vulkan/webgpu build lists).
 - Tests 766 -> 849, built and run with the latest compiler
-  (v0.3.4). No Fusion release (hold: stable Android + web;
+  (v0.3.4). No PhageUI release (hold: stable Android + web;
   phone visual proof still pending).
 
 
@@ -328,7 +335,7 @@ and web apps.
   mirrored (MODULES.md, run_tests.sh, xui_compile.py, fusion.xp,
   README, examples, android/web/vulkan/webgpu build lists).
 - Tests 714 -> 766, built and run with the latest compiler
-  (v0.3.4). No Fusion release (hold: stable Android + web).
+  (v0.3.4). No PhageUI release (hold: stable Android + web).
 
 ### Added (Capsid mobile v33, 2026-12-16)
 
@@ -342,7 +349,7 @@ and web apps.
   keyboard), Bangla-word-safe via one range rebuild (no
   truncated-UTF-8 intermediate), single undo step.
 - Tests 700 -> 714, flux 57/57. See
-  docs/audit-2026-12-16-v33.md. No Fusion release (hold).
+  docs/audit-2026-12-16-v33.md. No PhageUI release (hold).
 
 ### Fixed (Capsid mobile v32 audit round, 2026-12-16)
 
@@ -359,7 +366,7 @@ and web apps.
   (WindowInsetsAnimation, API 30+).
 - `.xui` `.key(...)` and `Split(...)` lower natively in the
   compiler (XPhage [Unreleased]); Capsid keys its fields.
-  See docs/audit-2026-12-16.md. No Fusion release (hold).
+  See docs/audit-2026-12-16.md. No PhageUI release (hold).
 
 ### Added
 

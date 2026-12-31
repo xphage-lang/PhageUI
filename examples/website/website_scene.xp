@@ -1,5 +1,5 @@
 // website_scene.xp -- the XPhage official website landing page,
-// built as a real Fusion UI scene (no HTML). The same scene is
+// built as a real PhageUI scene (no HTML). The same scene is
 // rendered natively for the screenshot (website.xp) and compiled
 // to WebAssembly for the browser build (web_main.xp0), so what
 // the screenshot shows is what the browser runs.
@@ -291,7 +291,7 @@ pulse build_website(e: mut_ref Fusion) -> int {
         1 - compact)
     ws_feature(e, features, "home", "A real ecosystem",
         "XPM packages, the Spore registry with mandatory signing, "
-        + "the Capsid IDE and Fusion UI - one toolchain.",
+        + "the Capsid IDE and PhageUI - one toolchain.",
         1 - compact)
 
     // ---------- Stats + footer ----------

@@ -1,4 +1,4 @@
-// editor.xp -- Fusion UI multi-line editor core.
+// editor.xp -- PhageUI multi-line editor core.
 //
 // Responsibility: the text-editing core a code editor (Capsid)
 // is built on, independent of paint: a line buffer, a 2D caret

@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: xphage-lang/setup-xphage@v1
-      - name: Fusion UI tests
+      - name: PhageUI tests
         run: |
           set -eu
           xphage --version
