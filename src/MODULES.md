@@ -16,6 +16,9 @@ src/aeoncorex/fusion/input/input.xp     AeonCoreX::Fusion::Input
 src/aeoncorex/fusion/animation/animation.xp
 src/aeoncorex/fusion/render/render.xp   AeonCoreX::Fusion::Render
 src/aeoncorex/fusion/resource/resource.xp AeonCoreX::Fusion::Resource
+src/aeoncorex/fusion/kit/kit.xp           AeonCoreX::Fusion::Kit
+src/aeoncorex/fusion/audit/audit.xp       AeonCoreX::Fusion::Audit
+src/aeoncorex/fusion/testing/testing.xp   AeonCoreX::Fusion::Testing
 ```
 
 Honest note: the folders mirror the realm, but the files do not
@@ -42,13 +45,13 @@ Entry file first, then the engine in this order:
 ```sh
 $XPHAGE build <entry>.xp src/aeoncorex/fusion/fusion.xp src/aeoncorex/fusion/font/font.xp src/aeoncorex/fusion/core/core.xp \
     src/aeoncorex/fusion/widgets/widgets.xp src/aeoncorex/fusion/text/text.xp src/aeoncorex/fusion/layout/layout.xp src/aeoncorex/fusion/input/input.xp \
-    src/aeoncorex/fusion/animation/animation.xp src/aeoncorex/fusion/render/render.xp src/aeoncorex/fusion/resource/resource.xp
+    src/aeoncorex/fusion/animation/animation.xp src/aeoncorex/fusion/render/render.xp src/aeoncorex/fusion/resource/resource.xp src/aeoncorex/fusion/kit/kit.xp src/aeoncorex/fusion/audit/audit.xp src/aeoncorex/fusion/testing/testing.xp
 ```
 
 Engine files only (what follows the entry):
 
 ```
-src/aeoncorex/fusion/fusion.xp src/aeoncorex/fusion/font/font.xp src/aeoncorex/fusion/core/core.xp src/aeoncorex/fusion/widgets/widgets.xp src/aeoncorex/fusion/text/text.xp src/aeoncorex/fusion/layout/layout.xp src/aeoncorex/fusion/input/input.xp src/aeoncorex/fusion/animation/animation.xp src/aeoncorex/fusion/render/render.xp src/aeoncorex/fusion/resource/resource.xp
+src/aeoncorex/fusion/fusion.xp src/aeoncorex/fusion/font/font.xp src/aeoncorex/fusion/core/core.xp src/aeoncorex/fusion/widgets/widgets.xp src/aeoncorex/fusion/text/text.xp src/aeoncorex/fusion/layout/layout.xp src/aeoncorex/fusion/input/input.xp src/aeoncorex/fusion/animation/animation.xp src/aeoncorex/fusion/render/render.xp src/aeoncorex/fusion/resource/resource.xp src/aeoncorex/fusion/kit/kit.xp src/aeoncorex/fusion/audit/audit.xp src/aeoncorex/fusion/testing/testing.xp
 ```
 
 The order is dependency order for humans (font before core, which
@@ -73,6 +76,9 @@ builds unchanged on every backend/target.
 | `src/aeoncorex/fusion/input/input.xp` | Hit-testing (inverse-mapped through the transform stack), hover/pressed/focus, touch-slop press/scroll gesture arbitration, scroll physics (fling/overscroll/nested handoff/scrollbar), multi-touch pointer table + pinch/two-finger recognisers with cancellation, split-divider drag, pointer + keyboard semantics per widget (hardware chords/shortcuts, editor caret/selection/handles, undo stack), action-id event queue, IME composition/sync, accessibility semantic tree + actions (live regions, adjustable, announce, focus order). | core, font, layout (scroll action) |
 | `src/aeoncorex/fusion/animation/animation.xp` | `strand` tweens + springs (alpha/offset/scale/rotate, easings) on a deterministic injected clock. | core |
 | `src/aeoncorex/fusion/resource/resource.xp` | Decoded-asset cache: LRU touch + byte-budget eviction (stable ids, pixel compaction, procedural fallback), hit/miss/eviction stats, surface/context-loss generation contract for shell texture rebuild. | core |
+| `src/aeoncorex/fusion/kit/kit.xp` | Composed professional controls from existing node kinds (no new kind): card, accordion, select dropdown, tooltip, skeleton loading bars, spinner, segmented control, stepper. State on the composed nodes; absorb-event contract like every widget. | core, widgets |
+| `src/aeoncorex/fusion/audit/audit.xp` | Layout auditor: pure read over the mounted scene reporting parent/screen overflow, interactive sibling overlap, zero-size, undersized touch targets, text overflow, off-screen interactive and unlabelled controls, with a text report for humans/agents. | core, text, input, layout |
+| `src/aeoncorex/fusion/testing/testing.xp` | Headless test harness: deterministic frame (layout + software render), find by key/text/kind, tap/key/type injection through the real input path, injected-clock tick, visibility/text/bounds assertions, audit gate. No window, no GPU, no wall clock. | core, widgets, layout, input, animation, render, audit |
 | `src/aeoncorex/fusion/render/render.xp` | Software rasteriser + golden oracle: blending, SDF rounded rects/shadows, transform-aware paint, clip, widget/tree paint (rich-editor virtualised lines/gutter/spans/selection), display list v2 + DL-diff/text counters, damage rect + frame-signature idle skip (cached DL; oracle partial repaint with clean-subtree skip), PPM/PNG screenshots, PNG/JPEG/BMP decoding. | core, text, layout, input (slider geometry) |
 
 Each module file header repeats its responsibility, dependencies,
