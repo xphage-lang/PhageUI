@@ -86,7 +86,7 @@ elif [ -d "$NDK" ] && [ -x "$XPHAGE_BIN" ] && [ -e "$XPHAGE_REPO/xprt/xprt.c" ];
         "$ROOT/src/aeoncorex/fusion/core/core.xp" "$ROOT/src/aeoncorex/fusion/widgets/widgets.xp" \
         "$ROOT/src/aeoncorex/fusion/text/text.xp" "$ROOT/src/aeoncorex/fusion/layout/layout.xp" \
         "$ROOT/src/aeoncorex/fusion/input/input.xp" "$ROOT/src/aeoncorex/fusion/animation/animation.xp" \
-        "$ROOT/src/aeoncorex/fusion/render/render.xp" "$ROOT/src/aeoncorex/fusion/resource/resource.xp" \
+        "$ROOT/src/aeoncorex/fusion/render/render.xp" "$ROOT/src/aeoncorex/fusion/resource/resource.xp" "$ROOT/src/aeoncorex/fusion/kit/kit.xp" "$ROOT/src/aeoncorex/fusion/audit/audit.xp" "$ROOT/src/aeoncorex/fusion/testing/testing.xp" \
         >/dev/null 2>&1)
     sed 's/^int main(/int xp_unused_main(/' "$WORK/gen/a.out_gen.cpp" > "$WORK/fusion_gles.cpp"
     cat android/app/src/main/cpp/shell.cpp.inc >> "$WORK/fusion_gles.cpp"
