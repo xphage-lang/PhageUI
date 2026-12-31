@@ -51,10 +51,28 @@ if [ ! -e /usr/include/vulkan/vulkan.h ] && \
     skip_or_fail "no Vulkan headers (system or NDK sysroot)"
 fi
 XPHAGE_REPO="${XPHAGE_REPO:-$HOME/workspace/xphage_analysis/X-Phage}"
-if [ ! -e "$XPHAGE_REPO/xprt/xprt.c" ] && \
-   { [ -z "${XPHAGE_HOME:-}" ] || [ ! -e "$XPHAGE_HOME/xprt/xprt.c" ]; }; then
-    skip_or_fail "no xprt.c (sibling checkout or \$XPHAGE_HOME)"
+# Same xprt discovery as backends/desktop/linux/build.sh:
+# sibling checkout, $XPHAGE_HOME, setup-xphage toolchain tree
+# (~/.xphage/toolchains/* -- the CI path), next to compiler.
+XPRT_FOUND=""
+BIN_DIR=$(dirname -- "$(command -v "${XPHAGE:-xphage}" 2>/dev/null \
+    || echo "${XPHAGE:-xphage}")")
+for cand in \
+    "$XPHAGE_REPO/xprt/xprt.c" \
+    "${XPHAGE_HOME:-/nonexistent}/xprt/xprt.c" \
+    "$HOME"/.xphage/toolchains/*/xprt/xprt.c \
+    "$HOME"/.xphage/toolchains/*/src/xprt/xprt.c \
+    "$BIN_DIR/../xprt/xprt.c" \
+    "${XPHAGE_HOME:-/nonexistent}/xprt/libxprt.a" \
+    "$HOME"/.xphage/toolchains/*/xprt/libxprt.a \
+    "$HOME"/.xphage/toolchains/*/src/xprt/libxprt.a \
+    "$BIN_DIR/../xprt/libxprt.a"; do
+    if [ -e "$cand" ]; then XPRT_FOUND=$cand; break; fi
+done
+if [ -z "$XPRT_FOUND" ]; then
+    skip_or_fail "no xprt runtime (sibling checkout, \$XPHAGE_HOME or ~/.xphage/toolchains)"
 fi
+echo "xprt: $XPRT_FOUND"
 if ! pkg-config --exists harfbuzz freetype2 fontconfig; then
     skip_or_fail "no harfbuzz/freetype2/fontconfig dev packages"
 fi
@@ -126,18 +144,27 @@ if command -v xvfb-run >/dev/null; then
         "$WORK/fusion-desktop" --frames 30 \
         --capture "$WORK/window.ppm"
 
-    if [ -e /usr/share/vulkan/icd.d/lvp_icd.json ]; then
+    # Ubuntu ships lvp_icd.x86_64.json, other distros lvp_icd.json.
+    LVP_ICD=""
+    for icd in /usr/share/vulkan/icd.d/lvp_icd.json \
+               /usr/share/vulkan/icd.d/lvp_icd.*.json; do
+        if [ -e "$icd" ]; then LVP_ICD=$icd; break; fi
+    done
+    if [ -n "$LVP_ICD" ]; then
         echo "== X11 swapchain on lavapipe (Xvfb) =="
-        VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json \
+        VK_ICD_FILENAMES="$LVP_ICD" \
             "$WORK/fusion-desktop" --offscreen \
             "$WORK/lvp-offscreen.ppm" >/dev/null
-        VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json \
+        VK_ICD_FILENAMES="$LVP_ICD" \
             timeout 90 xvfb-run -a -s "-screen 0 800x900x24" \
             "$WORK/fusion-desktop" --frames 10 \
             --capture "$WORK/lvp-window.ppm" \
             > "$WORK/lvp-window.log" 2>&1
         grep -q "mode=swapchain" "$WORK/lvp-window.log"
         echo "lavapipe swapchain presented"
+    elif [ -n "$REQUIRE" ]; then
+        echo "DESKTOP-SKIP no lavapipe ICD (mesa-vulkan-drivers)"
+        exit 2
     fi
 
     echo "== clipboard INCR protocol (Xvfb) =="
