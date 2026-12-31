@@ -4327,6 +4327,236 @@ pulse main() -> int {
     check("word delete is one undo step",
         e87.text[field87] == "pulse main ")
 
+
+    // ---- kit controls + headless harness + layout audit
+    // (kit.xp / testing.xp / audit.xp). Driven entirely through
+    // the headless harness: no window, injected clock only.
+    shadow ek = fusion_test_new(390, 700)
+    atom rootk = fusion_orbit(ek)
+    weave_padding(ek, rootk, 16, 16)
+    weave_gap(ek, rootk, 12)
+    fusion_set_root(ek, rootk)
+    atom cardk = fusion_card(ek, "Settings")
+    fusion_add(ek, rootk, cardk)
+    atom card_body = fusion_vision(ek, "Card body")
+    fusion_add(ek, cardk, card_body)
+    atom acck = fusion_accordion(ek, "Details", 1, 500)
+    fusion_add(ek, rootk, acck)
+    atom acc_body_text = fusion_vision(ek, "Accordion body")
+    fusion_add(ek, fusion_accordion_body(ek, acck), acc_body_text)
+    atom selk = fusion_select(ek, 510)
+    fusion_select_add(ek, selk, "Red")
+    fusion_select_add(ek, selk, "Green")
+    fusion_select_add(ek, selk, "Blue")
+    fusion_add(ek, rootk, selk)
+    atom segk = fusion_segmented(ek, 520)
+    fusion_segmented_add(ek, segk, "Day")
+    fusion_segmented_add(ek, segk, "Week")
+    fusion_segmented_add(ek, segk, "Month")
+    fusion_add(ek, rootk, segk)
+    atom stepk = fusion_stepper(ek, 2, 0, 5, 1, 530)
+    fusion_add(ek, rootk, stepk)
+    atom skelk = fusion_skeleton_lines(ek, 3, 200)
+    fusion_add(ek, rootk, skelk)
+    atom spink = fusion_spinner(ek, 40)
+    fusion_add(ek, rootk, spink)
+    fusion_test_frame(ek)
+    check("kit card visible", fusion_test_visible(ek, cardk))
+    check("kit card title found",
+        fusion_test_find_text(ek, "Settings") >= 0)
+    check("kit accordion starts expanded",
+        fusion_accordion_expanded(ek, acck) == 1)
+    check("kit accordion body visible",
+        fusion_test_visible(ek, acc_body_text))
+    check_eq("kit accordion header tap event",
+        fusion_test_tap_text(ek, "v  Details"), 500)
+    fusion_accordion_toggle(ek, acck)
+    fusion_test_frame(ek)
+    check("kit accordion collapsed",
+        fusion_accordion_expanded(ek, acck) == 0)
+    check("kit accordion body hidden",
+        fusion_test_visible(ek, acc_body_text) == 0)
+    fusion_accordion_toggle(ek, acck)
+    fusion_test_frame(ek)
+    check("kit accordion re-expanded body visible",
+        fusion_test_visible(ek, acc_body_text))
+    check_eq("kit select default value",
+        fusion_select_value(ek, selk), 0)
+    check("kit select default label",
+        fusion_select_label(ek, selk) == "Red")
+    check_eq("kit select tap event",
+        fusion_test_tap(ek, selk), 510)
+    fusion_select_open(ek, selk)
+    fusion_test_frame(ek)
+    check_eq("kit select menu overlay open",
+        fusion_overlay_depth(ek), 1)
+    check_eq("kit select option tap event",
+        fusion_test_tap_text(ek, "Blue"), 513)
+    check_eq("kit select choose value",
+        fusion_select_choose(ek, selk, 2), 2)
+    check("kit select chosen label",
+        fusion_select_label(ek, selk) == "Blue")
+    check_eq("kit select menu dismissed",
+        fusion_overlay_depth(ek), 0)
+    check_eq("kit select choose clamps index",
+        fusion_select_choose(ek, selk, 99), 2)
+    check_eq("kit segmented default selected",
+        fusion_segmented_selected(ek, segk), 0)
+    check_eq("kit segmented tap event",
+        fusion_test_tap_text(ek, "Week"), 521)
+    check_eq("kit segmented apply selects",
+        fusion_segmented_apply(ek, segk, 521), 1)
+    check_eq("kit segmented selected value",
+        fusion_segmented_selected(ek, segk), 1)
+    check_eq("kit segmented foreign event ignored",
+        fusion_segmented_apply(ek, segk, 999), -1)
+    check_eq("kit stepper initial value",
+        fusion_stepper_value(ek, stepk), 2)
+    check_eq("kit stepper plus tap event",
+        fusion_test_tap_text(ek, "+"), 531)
+    check_eq("kit stepper apply increments",
+        fusion_stepper_apply(ek, stepk, 531), 3)
+    check_eq("kit stepper clamps to max",
+        fusion_stepper_set(ek, stepk, 99), 5)
+    check_eq("kit stepper minus applies",
+        fusion_stepper_apply(ek, stepk, 530), 4)
+    atom skel_bar = ek.first_child[skelk]
+    atom alpha0 = fusion_skeleton_tick(ek, skel_bar, 0)
+    atom alpha1 = fusion_skeleton_tick(ek, skel_bar, 450)
+    check("kit skeleton pulse animates", alpha1 > alpha0)
+    check_eq("kit spinner tick start",
+        fusion_spinner_tick(ek, spink, 0), 0)
+    check_eq("kit spinner tick half revolution",
+        fusion_spinner_tick(ek, spink, 450), 50)
+    fusion_tooltip(ek, "Helpful hint")
+    fusion_test_frame(ek)
+    check_eq("kit tooltip overlay shown",
+        fusion_overlay_depth(ek), 1)
+    fusion_test_tick(ek, ek.now_ms + 3000)
+    check_eq("kit tooltip auto-expires",
+        fusion_overlay_depth(ek), 0)
+
+    // Headless harness: keyed find, tap, typing, event drain.
+    shadow eh = fusion_test_new(390, 700)
+    atom rooth = fusion_orbit(eh)
+    weave_padding(eh, rooth, 16, 16)
+    weave_gap(eh, rooth, 12)
+    fusion_set_root(eh, rooth)
+    atom fieldh = fusion_text_field(eh, "Name", 600)
+    weave_key(eh, fieldh, "name-field")
+    weave_fill_width(eh, fieldh)
+    weave_height(eh, fieldh, 56)
+    fusion_add(eh, rooth, fieldh)
+    atom saveh = fusion_trigger(eh, "Save", 601)
+    weave_key(eh, saveh, "save-btn")
+    weave_size(eh, saveh, 200, 56)
+    fusion_add(eh, rooth, saveh)
+    fusion_test_frame(eh)
+    check_eq("harness find by key",
+        fusion_test_find_key(eh, "save-btn"), saveh)
+    check_eq("harness find missing key",
+        fusion_test_find_key(eh, "nope"), -1)
+    check_eq("harness find by kind",
+        fusion_test_find_kind(eh, FUSION_TRIGGER, 0), saveh)
+    check("harness expect text",
+        fusion_test_expect_text(eh, saveh, "Save"))
+    check("harness describe names node",
+        contains_str(fusion_test_describe(eh, saveh),
+            "key=save-btn"))
+    fusion_test_tap_key(eh, "name-field")
+    fusion_test_type(eh, "Nahid")
+    check("harness typing reaches field",
+        fusion_text_field_value(eh, fieldh) == "Nahid")
+    check_eq("harness tap by key event",
+        fusion_test_tap_key(eh, "save-btn"), 601)
+    check_eq("harness tap miss no event",
+        fusion_test_tap_at(eh, 389, 699), -1)
+    check("harness clean scene audits clean",
+        fusion_test_audit_clean(eh, -1))
+
+    // Layout audit: clean scene has no findings; each defect
+    // class is caught with its code.
+    shadow ea = fusion_test_new(200, 200)
+    atom roota = fusion_orbit(ea)
+    weave_padding(ea, roota, 10, 10)
+    weave_gap(ea, roota, 10)
+    fusion_set_root(ea, roota)
+    atom biga = fusion_trigger(ea, "Save", 700)
+    weave_size(ea, biga, 180, 56)
+    fusion_add(ea, roota, biga)
+    atom labela = fusion_vision(ea, "Hello")
+    fusion_add(ea, roota, labela)
+    fusion_test_frame(ea)
+    shadow audit_clean = fusion_audit(ea)
+    check_eq("audit clean scene zero findings",
+        fusion_audit_count(audit_clean), 0)
+    check("audit clean report",
+        fusion_audit_report(ea, audit_clean) == "audit clean\n")
+
+    shadow eb = fusion_test_new(200, 200)
+    atom rootb = fusion_orbit(eb)
+    fusion_set_root(eb, rootb)
+    atom smallb = fusion_trigger(eb, "OK", 701)
+    fusion_add(eb, rootb, smallb)
+    atom wideb = fusion_vision(eb, "VeryLongTextHere")
+    weave_size(eb, wideb, 40, 16)
+    weave_text_overflow(eb, wideb, FUSION_TEXT_CLIP)
+    fusion_add(eb, rootb, wideb)
+    atom blankb = fusion_trigger(eb, "", 702)
+    weave_size(eb, blankb, 56, 56)
+    fusion_add(eb, rootb, blankb)
+    atom overflowb = fusion_vision(eb, "Wide")
+    weave_size(eb, overflowb, 500, 16)
+    fusion_add(eb, rootb, overflowb)
+    fusion_test_frame(eb)
+    shadow audit_dirty = fusion_audit(eb)
+    check("audit catches touch target",
+        fusion_audit_count_code(audit_dirty,
+            FUSION_AUDIT_TOUCH_TARGET) >= 1)
+    check("audit catches text overflow",
+        fusion_audit_count_code(audit_dirty,
+            FUSION_AUDIT_TEXT_OVERFLOW) >= 1)
+    check("audit catches unlabelled",
+        fusion_audit_count_code(audit_dirty,
+            FUSION_AUDIT_UNLABELLED) >= 1)
+    check("audit catches parent overflow",
+        fusion_audit_count_code(audit_dirty,
+            FUSION_AUDIT_OVERFLOW_PARENT) >= 1)
+    check("audit catches screen overflow",
+        fusion_audit_count_code(audit_dirty,
+            FUSION_AUDIT_OVERFLOW_SCREEN) >= 1)
+    check("audit report names codes",
+        contains_str(fusion_audit_report(eb, audit_dirty),
+            "touch-target"))
+    // Auditor unit checks on mutated geometry: zero-size and
+    // fully off-screen interactive nodes.
+    eb.w[smallb] = 0
+    eb.h[smallb] = 0
+    eb.x[blankb] = 5000
+    shadow audit_mut = fusion_audit(eb)
+    check("audit catches zero size",
+        fusion_audit_count_code(audit_mut,
+            FUSION_AUDIT_ZERO_SIZE) >= 1)
+    check("audit catches offscreen interactive",
+        fusion_audit_count_code(audit_mut,
+            FUSION_AUDIT_OFFSCREEN_INTERACTIVE) >= 1)
+    // Overlapping interactive siblings (negative gap row).
+    shadow ec = fusion_test_new(300, 200)
+    atom rootc = fusion_orbit_h(ec)
+    weave_gap(ec, rootc, -30)
+    fusion_set_root(ec, rootc)
+    atom firstc = fusion_trigger(ec, "First", 703)
+    weave_size(ec, firstc, 120, 56)
+    fusion_add(ec, rootc, firstc)
+    atom secondc = fusion_trigger(ec, "Second", 704)
+    weave_size(ec, secondc, 120, 56)
+    fusion_add(ec, rootc, secondc)
+    fusion_test_frame(ec)
+    shadow audit_overlap = fusion_audit(ec)
+    check("audit catches sibling overlap",
+        fusion_audit_count_code(audit_overlap,
+            FUSION_AUDIT_SIBLING_OVERLAP) >= 1)
+
     beam f"{checks - failures}/{checks} checks passed"
     return failures
 }
