@@ -5116,6 +5116,143 @@ pulse main() -> int {
     check("matrix bounds failure in report",
         contains_str(fusion_matrix_report(bm2), "bounds"))
 
+
+    // ---- high-level animation + colour/design ----
+    check("ease in slow start", fusion_ease(FUSION_EASE_IN, 0.5) < 0.2)
+    check("ease out back overshoots",
+        fusion_ease(FUSION_EASE_OUT_BACK, 0.8) > 1.0)
+    check("ease out back ends at 1",
+        fusion_ease(FUSION_EASE_OUT_BACK, 1.0) > 0.99)
+    check("ease bounce ends at 1",
+        fusion_ease(FUSION_EASE_OUT_BOUNCE, 1.0) > 0.99)
+    check("ease bounce dips",
+        fusion_ease(FUSION_EASE_OUT_BOUNCE, 0.55) < 0.85)
+    shadow eanim = fusion_new(200, 120)
+    atom cola = fusion_orbit(eanim)
+    fusion_set_root(eanim, cola)
+    atom boxa = fusion_trigger(eanim, "A", 901)
+    fusion_add(eanim, cola, boxa)
+    // Delayed strand applies nothing before its start.
+    fusion_strand_ex(eanim, boxa, FUSION_PROP_OFFSET_X,
+        0.0, 100.0, 100, FUSION_EASE_LINEAR, 200, 0, 0)
+    check_eq("delayed strand active while waiting",
+        fusion_tick(eanim, 100), 1)
+    check_eq("delayed strand not applied yet", eanim.offset_x[boxa], 0)
+    fusion_tick(eanim, 250)
+    check_eq("delayed strand mid-flight", eanim.offset_x[boxa], 50)
+    check_eq("delayed strand finishes", fusion_tick(eanim, 300), 0)
+    check_eq("delayed strand rest pose", eanim.offset_x[boxa], 100)
+    // Yoyo repeat: 2 extra cycles ends back at from.
+    fusion_strand_ex(eanim, boxa, FUSION_PROP_OFFSET_Y,
+        0.0, 40.0, 100, FUSION_EASE_LINEAR, 0, 2, 1)
+    fusion_tick(eanim, 350)
+    check_eq("yoyo forward mid", eanim.offset_y[boxa], 20)
+    fusion_tick(eanim, 450)
+    check_eq("yoyo backward mid", eanim.offset_y[boxa], 20)
+    check_eq("yoyo finishes", fusion_tick(eanim, 600), 0)
+    check_eq("yoyo rest after even cycles", eanim.offset_y[boxa], 40)
+    // Keyframes chain segments.
+    shadow kf: Vec<float> = spawn Vec<float> { }
+    kf.push(0.0); kf.push(60.0); kf.push(20.0)
+    fusion_keyframes(eanim, boxa, FUSION_PROP_OFFSET_X,
+        kf, 100, FUSION_EASE_LINEAR)
+    fusion_tick(eanim, 650)
+    check_eq("keyframe segment 1 mid", eanim.offset_x[boxa], 30)
+    fusion_tick(eanim, 750)
+    check_eq("keyframe segment 2 mid", eanim.offset_x[boxa], 40)
+    check_eq("keyframes finish", fusion_tick(eanim, 800), 0)
+    check_eq("keyframe rest", eanim.offset_x[boxa], 20)
+    // Presets + stagger + heartbeat.
+    shadow eanim2 = fusion_new(200, 160)
+    atom colb = fusion_orbit(eanim2)
+    fusion_set_root(eanim2, colb)
+    atom b1 = fusion_trigger(eanim2, "1", 902)
+    atom b2 = fusion_trigger(eanim2, "2", 903)
+    fusion_add(eanim2, colb, b1)
+    fusion_add(eanim2, colb, b2)
+    shadow nodes_b: Vec<int> = spawn Vec<int> { }
+    nodes_b.push(b1); nodes_b.push(b2)
+    fusion_stagger_in(eanim2, nodes_b, 200, 100)
+    fusion_tick(eanim2, 100)
+    check("stagger first ahead of second",
+        eanim2.alpha[b1] > eanim2.alpha[b2])
+    check_eq("stagger finishes", fusion_tick(eanim2, 300), 0)
+    check_eq("stagger rest alpha", eanim2.alpha[b2], 255)
+    fusion_pop_in(eanim2, b1, 200)
+    fusion_tick(eanim2, 500)
+    check_eq("pop rest scale", eanim2.scale_milli[b1], 1000)
+    fusion_heartbeat(eanim2, b2, 100)
+    check("heartbeat stays active", fusion_tick(eanim2, 10000) > 0)
+    fusion_anim_stop(eanim2, b2)
+    check_eq("heartbeat stops", fusion_tick(eanim2, 10100), 0)
+    // Colour/design helpers.
+    check_eq("rgba pack", fusion_rgba(1, 2, 3, 4),
+        fusion_color_alpha("#01020304"))
+    check_eq("color alpha channel",
+        fusion_color_a(fusion_color_alpha("#FF000080")), 128)
+    check_eq("color mix midpoint",
+        fusion_color_mix(fusion_rgb(0, 0, 0),
+            fusion_rgb(255, 255, 255), 500),
+        fusion_rgb(127, 127, 127))
+    check_eq("lighten to white",
+        fusion_color_lighten(fusion_rgb(10, 20, 30), 1000),
+        fusion_rgb(255, 255, 255))
+    check_eq("darken to black",
+        fusion_color_darken(fusion_rgb(10, 20, 30), 1000),
+        fusion_rgb(0, 0, 0))
+    check_eq("hsl red", fusion_hsl(0, 100, 50),
+        fusion_rgb(255, 0, 0))
+    check_eq("hsl green", fusion_hsl(120, 100, 50),
+        fusion_rgb(0, 255, 0))
+    check_eq("hsl gray", fusion_hsl(200, 0, 50),
+        fusion_rgb(128, 128, 128))
+    check("contrast black white high",
+        fusion_contrast_milli(fusion_rgb(0, 0, 0),
+            fusion_rgb(255, 255, 255)) > 15000)
+    check_eq("color on dark is white",
+        fusion_color_on(fusion_rgb(10, 10, 20)),
+        fusion_rgb(255, 255, 255))
+    check_eq("color on light is black",
+        fusion_color_on(fusion_rgb(245, 245, 245)),
+        fusion_rgb(0, 0, 0))
+    check_eq("theme preset ocean", fusion_theme_preset(eanim2, "ocean"), 1)
+    check_eq("theme preset primary applied",
+        fusion_theme_color(eanim2, FUSION_THEME_PRIMARY),
+        fusion_color("#0277BD"))
+    check_eq("theme preset unknown", fusion_theme_preset(eanim2, "nope"), 0)
+    check_eq("theme preset midnight",
+        fusion_theme_preset(eanim2, "midnight"), 1)
+    check_eq("midnight is dark mode", fusion_theme_mode(eanim2), 0)
+
+
+    // Gradient background: vertical black -> white card.
+    shadow egrad = fusion_new(120, 100)
+    atom colg = fusion_orbit(egrad)
+    weave_padding(egrad, colg, 10, 10)
+    fusion_set_root(egrad, colg)
+    atom cardg = fusion_orbit(egrad)
+    weave_size(egrad, cardg, 80, 60)
+    weave_gradient(egrad, cardg, "#000000", "#FFFFFF",
+        FUSION_GRAD_VERTICAL)
+    fusion_add(egrad, colg, cardg)
+    fusion_render(egrad, fusion_color("#FF0000"))
+    check_eq("gradient top is from colour",
+        fusion_pixel(egrad, egrad.x[cardg] + 40, egrad.y[cardg]),
+        fusion_color("#000000"))
+    check_eq("gradient bottom is to colour",
+        fusion_pixel(egrad, egrad.x[cardg] + 40,
+            egrad.y[cardg] + egrad.h[cardg] - 1),
+        fusion_color("#FFFFFF"))
+    atom midg = fusion_pixel(egrad, egrad.x[cardg] + 40,
+        egrad.y[cardg] + egrad.h[cardg] / 2)
+    check("gradient middle is gray",
+        fusion_color_r(midg) > 100)
+    check("gradient middle below white",
+        fusion_color_r(midg) < 160)
+    weave_background(egrad, cardg, "#00FF00")
+    check_eq("solid background clears gradient",
+        egrad.grad_dir[cardg], FUSION_GRAD_NONE)
+
     beam f"{checks - failures}/{checks} checks passed"
     return failures
 }
