@@ -29,10 +29,13 @@ if (-not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
 
 # xprt runtime source (Win32-aware, Winsock2-backed).
 $XprtC = $null
-$candidates = @(
-    (Join-Path ($env:XPHAGE_REPO) "xprt\xprt.c"),
-    (Join-Path ($env:XPHAGE_HOME) "xprt\xprt.c")
-)
+$candidates = @()
+if ($env:XPHAGE_REPO) {
+    $candidates += (Join-Path $env:XPHAGE_REPO "xprt\xprt.c")
+}
+if ($env:XPHAGE_HOME) {
+    $candidates += (Join-Path $env:XPHAGE_HOME "xprt\xprt.c")
+}
 $candidates += Get-ChildItem "$HOME\.xphage\toolchains\*\xprt\xprt.c" `
     -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
 $candidates += Get-ChildItem "$HOME\.xphage\toolchains\*\src\xprt\xprt.c" `
@@ -48,10 +51,12 @@ if (-not $XprtC) {
 
 # Vulkan headers (compile-time only).
 $VkInc = $null
-foreach ($cand in @(
-    (Join-Path ($env:VULKAN_SDK) "Include"),
-    $env:VULKAN_HEADERS
-)) {
+$vkCandidates = @()
+if ($env:VULKAN_SDK) {
+    $vkCandidates += (Join-Path $env:VULKAN_SDK "Include")
+}
+if ($env:VULKAN_HEADERS) { $vkCandidates += $env:VULKAN_HEADERS }
+foreach ($cand in $vkCandidates) {
     if ($cand -and (Test-Path (Join-Path $cand "vulkan\vulkan.h"))) {
         $VkInc = $cand; break
     }
