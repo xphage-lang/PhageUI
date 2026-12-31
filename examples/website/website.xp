@@ -1,0 +1,39 @@
+extern "C" {
+    pulse xprt_arg_count() -> int
+    pulse xprt_arg_get(i: int) -> str
+}
+// website.xp -- native entry for the XPhage website scene:
+// build, audit, screenshot. The browser build (web_main.xp0)
+// renders the identical scene from WebAssembly.
+//
+//   $XPHAGE build examples/website/website.xp \
+//       examples/website/website_scene.xp <engine files>
+//   ./a.out <out-dir> [width height]
+// Width/height default to the desktop 1440x900 stage; pass a
+// phone size (e.g. 390 1780) to render the compact layout.
+
+pulse main() -> int {
+    shadow out_dir = "."
+    if xprt_arg_count() > 1 { out_dir = xprt_arg_get(1) }
+
+    shadow w = 1440
+    shadow h = 900
+    if xprt_arg_count() > 3 {
+        w = fusion_parse_int(xprt_arg_get(2))
+        h = fusion_parse_int(xprt_arg_get(3))
+    }
+    shadow e = fusion_new(w, h)
+    atom root = build_website(e)
+    fusion_set_root(e, root)
+
+    fusion_tick(e, 0)
+    fusion_render(e, fusion_color("#FAFAFC"))
+    shadow audit = fusion_audit(e)
+    beam fusion_audit_report(e, audit)
+    beam f"stage {w}x{h} root_h={e.h[root]} natural_h={e.lay_nat_h[root]}"
+    atom png = fusion_save_png(e,
+        out_dir + "/xphage_website.png")
+    beam f"screenshot png={png} -> {out_dir}/xphage_website.png"
+    if png == 0 { return 1 }
+    return 0
+}

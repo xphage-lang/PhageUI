@@ -1,0 +1,369 @@
+// website_scene.xp -- the XPhage official website landing page,
+// built as a real Fusion UI scene (no HTML). The same scene is
+// rendered natively for the screenshot (website.xp) and compiled
+// to WebAssembly for the browser build (web_main.xp0), so what
+// the screenshot shows is what the browser runs.
+//
+// Design: clean professional light theme (Rust / Go / Linear
+// register), white surfaces, navy text, one violet accent from
+// the XPhage mark. No neon, no cyberpunk.
+
+pulse ws_label(e: mut_ref Fusion, parent: int, text: str,
+        size: int, weight: int, color: str) -> int {
+    atom id = fusion_vision(e, text)
+    weave_typography(e, id, size, weight)
+    weave_foreground(e, id, color)
+    fusion_add(e, parent, id)
+    return id
+}
+
+pulse ws_wrap(e: mut_ref Fusion, parent: int, text: str,
+        size: int, weight: int, color: str) -> int {
+    atom id = ws_label(e, parent, text, size, weight, color)
+    weave_fill_width(e, id)
+    return id
+}
+
+pulse ws_nav_link(e: mut_ref Fusion, parent: int, text: str) {
+    ws_label(e, parent, text, FUSION_FONT_BODY,
+        FUSION_WEIGHT_MEDIUM, "#374151")
+}
+
+pulse ws_button(e: mut_ref Fusion, parent: int, text: str,
+        action: int, bg: str, fg: str) -> int {
+    atom btn = fusion_trigger(e, text, action)
+    weave_theme_role(e, btn, FUSION_THEME_NONE)
+    weave_background(e, btn, bg)
+    weave_foreground(e, btn, fg)
+    weave_corner_radius(e, btn, 12)
+    weave_padding(e, btn, 26, 14)
+    weave_height(e, btn, 52)
+    weave_font_size(e, btn, FUSION_FONT_SUBTITLE)
+    weave_font_weight(e, btn, FUSION_WEIGHT_SEMIBOLD)
+    fusion_add(e, parent, btn)
+    return btn
+}
+
+pulse ws_code_line(e: mut_ref Fusion, parent: int, text: str,
+        color: str, size: int) {
+    atom id = fusion_vision(e, text)
+    weave_typography(e, id, size, FUSION_WEIGHT_REGULAR)
+    weave_font_family(e, id, FUSION_FONT_MONO)
+    weave_foreground(e, id, color)
+    fusion_add(e, parent, id)
+}
+
+pulse ws_feature(e: mut_ref Fusion, parent: int, icon: str,
+        title: str, body: str, weighted: int) {
+    atom card = fusion_signal(e)
+    weave_background(e, card, "#FFFFFF")
+    weave_padding(e, card, 24, 22)
+    weave_corner_radius(e, card, 16)
+    weave_shadow(e, card, 0, 2, 12, 30)
+    if weighted == 1 { weave_weight(e, card, 1) }
+    fusion_add(e, parent, card)
+    atom col = fusion_orbit(e)
+    weave_gap(e, col, 10)
+    weave_align(e, col, FUSION_STRETCH)
+    fusion_add(e, card, col)
+    atom ic = fusion_icon(e, icon, 28)
+    weave_foreground(e, ic, "#6D28D9")
+    fusion_add(e, col, ic)
+    ws_label(e, col, title, 17, FUSION_WEIGHT_SEMIBOLD, "#111827")
+    ws_wrap(e, col, body, FUSION_FONT_BODY,
+        FUSION_WEIGHT_REGULAR, "#4B5563")
+}
+
+pulse ws_stat(e: mut_ref Fusion, parent: int, value: str,
+        caption: str) {
+    atom col = fusion_orbit(e)
+    weave_gap(e, col, 2)
+    weave_weight(e, col, 1)
+    fusion_add(e, parent, col)
+    ws_label(e, col, value, FUSION_FONT_HEADLINE,
+        FUSION_WEIGHT_BOLD, "#111827")
+    ws_label(e, col, caption, FUSION_FONT_CAPTION,
+        FUSION_WEIGHT_MEDIUM, "#6B7280")
+}
+
+pulse build_website(e: mut_ref Fusion) -> int {
+    fusion_theme_light(e)
+    // Responsive: below the expanded breakpoint the page is a
+    // single stacked column (phone/tablet portrait) instead of
+    // the desktop two-column hero squeezed to fit. The web
+    // shell rebuilds the scene at the viewport width
+    // (web_resize), so this branch is chosen per device.
+    shadow compact = 0
+    if e.fb_w < 1200 { compact = 1 }
+    shadow pad = 56
+    if e.fb_w < 1440 { pad = 40 }
+    if compact == 1 { pad = 20 }
+    shadow headline_size = 54
+    if compact == 1 { headline_size = 40 }
+    if e.fb_w < 380 { headline_size = 34 }
+    shadow code_size = 15
+    if compact == 1 { code_size = 12 }
+
+    atom root = fusion_orbit(e)
+    weave_background(e, root, "#FAFAFC")
+    weave_align(e, root, FUSION_STRETCH)
+
+    // ---------- Top navigation ----------
+    atom nav = fusion_orbit_h(e)
+    weave_background(e, nav, "#FFFFFF")
+    weave_padding(e, nav, pad, 14)
+    weave_gap(e, nav, 30)
+    if compact == 1 { weave_gap(e, nav, 14) }
+    weave_align(e, nav, FUSION_CENTER)
+    fusion_add(e, root, nav)
+    fusion_add(e, nav, fusion_avatar(e, "X", 40))
+    ws_label(e, nav, "XPhage", FUSION_FONT_TITLE,
+        FUSION_WEIGHT_BOLD, "#111827")
+    atom ver = fusion_chip(e, "v0.3.4", 0, 900)
+    weave_theme_role(e, ver, FUSION_THEME_NONE)
+    weave_background(e, ver, "#EDE9FE")
+    weave_foreground(e, ver, "#5B21B6")
+    weave_height(e, ver, 48)
+    if compact == 0 { fusion_add(e, nav, ver) }
+    fusion_add(e, nav, fusion_spacer_weight(e, 1))
+    if compact == 0 {
+        ws_nav_link(e, nav, "Documentation")
+        ws_nav_link(e, nav, "The Book")
+        ws_nav_link(e, nav, "Packages")
+        ws_nav_link(e, nav, "Community")
+    }
+    ws_button(e, nav, "Download", 1, "#6D28D9", "#FFFFFF")
+    fusion_add(e, root, fusion_divider(e))
+
+    // ---------- Hero ----------
+    shadow hero = fusion_orbit_h(e)
+    if compact == 1 { hero = fusion_orbit(e) }
+    weave_padding(e, hero, pad, 40)
+    weave_gap(e, hero, 56)
+    if compact == 1 { weave_gap(e, hero, 28) }
+    if compact == 0 { weave_align(e, hero, FUSION_CENTER) }
+    if compact == 1 { weave_align(e, hero, FUSION_STRETCH) }
+    fusion_add(e, root, hero)
+
+    atom left = fusion_orbit(e)
+    weave_gap(e, left, 18)
+    weave_align(e, left, FUSION_STRETCH)
+    if compact == 0 { weave_weight(e, left, 6) }
+    fusion_add(e, hero, left)
+
+    atom badge_row = fusion_orbit_h(e)
+    weave_align(e, badge_row, FUSION_CENTER)
+    fusion_add(e, left, badge_row)
+    atom badge = fusion_chip(e, "NEW  -  v0.3.4 is out", 0, 901)
+    weave_theme_role(e, badge, FUSION_THEME_NONE)
+    weave_background(e, badge, "#EDE9FE")
+    weave_foreground(e, badge, "#5B21B6")
+    weave_height(e, badge, 48)
+    fusion_add(e, badge_row, badge)
+    fusion_add(e, badge_row, fusion_spacer_weight(e, 1))
+
+    atom headline = fusion_orbit(e)
+    weave_gap(e, headline, 2)
+    fusion_add(e, left, headline)
+    ws_label(e, headline, "Performance and", headline_size,
+        FUSION_WEIGHT_BOLD, "#111827")
+    ws_label(e, headline, "memory safety,", headline_size,
+        FUSION_WEIGHT_BOLD, "#111827")
+    ws_label(e, headline, "without the pain.", headline_size,
+        FUSION_WEIGHT_BOLD, "#6D28D9")
+
+    ws_wrap(e, left,
+        "XPhage is a general-purpose language with compile-time "
+        + "ownership, no garbage collector and no lifetime syntax "
+        + "- a medium learning curve, built for humans and AI "
+        + "agents alike.",
+        17, FUSION_WEIGHT_REGULAR, "#4B5563")
+
+    shadow cta = fusion_orbit_h(e)
+    if compact == 1 { cta = fusion_orbit(e) }
+    weave_gap(e, cta, 14)
+    if compact == 0 { weave_align(e, cta, FUSION_CENTER) }
+    if compact == 1 { weave_align(e, cta, FUSION_STRETCH) }
+    fusion_add(e, left, cta)
+    ws_button(e, cta, "Get Started", 2, "#6D28D9", "#FFFFFF")
+    ws_button(e, cta, "Read the Book", 3, "#FFFFFF", "#111827")
+    if compact == 0 { fusion_add(e, cta, fusion_spacer_weight(e, 1)) }
+
+    atom install = fusion_signal(e)
+    weave_background(e, install, "#111827")
+    weave_padding(e, install, 20, 16)
+    weave_corner_radius(e, install, 14)
+    fusion_add(e, left, install)
+    atom install_col = fusion_orbit(e)
+    weave_gap(e, install_col, 6)
+    weave_align(e, install_col, FUSION_STRETCH)
+    fusion_add(e, install, install_col)
+    atom cmd = fusion_vision(e,
+        "$ xpm new hello  &&  xphage build")
+    weave_typography(e, cmd, code_size, FUSION_WEIGHT_MEDIUM)
+    weave_font_family(e, cmd, FUSION_FONT_MONO)
+    weave_foreground(e, cmd, "#A7F3D0")
+    fusion_add(e, install_col, cmd)
+    ws_label(e, install_col,
+        "One command. Native, WebAssembly and Android targets.",
+        FUSION_FONT_CAPTION, FUSION_WEIGHT_REGULAR, "#9CA3AF")
+
+    // ---------- Code window ----------
+    atom right = fusion_orbit(e)
+    if compact == 0 { weave_weight(e, right, 5) }
+    weave_align(e, right, FUSION_STRETCH)
+    fusion_add(e, hero, right)
+
+    atom window = fusion_signal(e)
+    weave_background(e, window, "#FFFFFF")
+    weave_padding(e, window, 0, 0)
+    weave_corner_radius(e, window, 18)
+    weave_shadow(e, window, 0, 8, 32, 40)
+    fusion_add(e, right, window)
+    atom win_col = fusion_orbit(e)
+    weave_align(e, win_col, FUSION_STRETCH)
+    fusion_add(e, window, win_col)
+
+    atom win_head = fusion_orbit_h(e)
+    weave_padding(e, win_head, 20, 14)
+    weave_gap(e, win_head, 10)
+    weave_align(e, win_head, FUSION_CENTER)
+    fusion_add(e, win_col, win_head)
+    fusion_add(e, win_head, fusion_avatar(e, " ", 14))
+    ws_label(e, win_head, "hello.xp", FUSION_FONT_BODY,
+        FUSION_WEIGHT_SEMIBOLD, "#374151")
+    fusion_add(e, win_head, fusion_spacer_weight(e, 1))
+    ws_label(e, win_head, "XPhage", FUSION_FONT_CAPTION,
+        FUSION_WEIGHT_MEDIUM, "#9CA3AF")
+    fusion_add(e, win_col, fusion_divider(e))
+
+    atom code = fusion_orbit(e)
+    weave_padding(e, code, 24, 20)
+    weave_gap(e, code, 7)
+    fusion_add(e, win_col, code)
+    ws_code_line(e, code, "pulse main() -> int {", "#111827", code_size)
+    ws_code_line(e, code, "    atom name = \"world\"", "#065F46", code_size)
+    ws_code_line(e, code, "    beam f\"Hello, {name}!\"", "#111827", code_size)
+    ws_code_line(e, code, "    return 0", "#6D28D9", code_size)
+    ws_code_line(e, code, "}", "#111827", code_size)
+    ws_code_line(e, code, " ", "#111827", code_size)
+    ws_code_line(e, code,
+        "// Ownership, no lifetime syntax", "#9CA3AF", code_size)
+    ws_code_line(e, code,
+        "forge Point { x: int, y: int }", "#111827", code_size)
+    ws_code_line(e, code,
+        "pulse len(p: ref Point) -> float { ... }", "#111827", code_size)
+
+    fusion_add(e, win_col, fusion_divider(e))
+    atom win_foot = fusion_orbit_h(e)
+    weave_padding(e, win_foot, 20, 14)
+    weave_gap(e, win_foot, 10)
+    weave_align(e, win_foot, FUSION_CENTER)
+    fusion_add(e, win_col, win_foot)
+    atom ok = fusion_icon(e, "check", 20)
+    weave_foreground(e, ok, "#059669")
+    fusion_add(e, win_foot, ok)
+    if compact == 0 {
+        ws_label(e, win_foot,
+            "No garbage collector. No lifetime syntax.",
+            FUSION_FONT_BODY, FUSION_WEIGHT_MEDIUM, "#374151")
+    }
+    if compact == 1 {
+        ws_label(e, win_foot,
+            "No GC. No lifetime syntax.",
+            FUSION_FONT_BODY, FUSION_WEIGHT_MEDIUM, "#374151")
+    }
+
+    // ---------- Feature cards ----------
+    shadow features = fusion_orbit_h(e)
+    if compact == 1 { features = fusion_orbit(e) }
+    weave_padding(e, features, pad, 6)
+    weave_gap(e, features, 20)
+    weave_align(e, features, FUSION_STRETCH)
+    fusion_add(e, root, features)
+    ws_feature(e, features, "check", "Ownership without the pain",
+        "Compile-time ownership and borrowing teach instead of "
+        + "block - memory safety at a medium learning curve.",
+        1 - compact)
+    ws_feature(e, features, "star", "Ready for AI agents",
+        "Capability-scoped tools, structured diagnostics and "
+        + "incremental checks an agent can act on in seconds.",
+        1 - compact)
+    ws_feature(e, features, "home", "A real ecosystem",
+        "XPM packages, the Spore registry with mandatory signing, "
+        + "the Capsid IDE and Fusion UI - one toolchain.",
+        1 - compact)
+
+    // ---------- Stats + footer ----------
+    shadow stats = fusion_orbit_h(e)
+    if compact == 1 { stats = fusion_orbit(e) }
+    weave_padding(e, stats, pad, 26)
+    weave_gap(e, stats, 20)
+    fusion_add(e, root, stats)
+    if compact == 0 {
+        ws_stat(e, stats, "103,747", "LINES OF LEAN PROOF")
+        ws_stat(e, stats, "31", "STANDARD LIBRARY MODULES")
+        ws_stat(e, stats, "14", "RELEASE ASSETS IN v0.3.4")
+        ws_stat(e, stats, "4", "CODEGEN BACKENDS")
+    }
+    if compact == 1 {
+        atom stats_row1 = fusion_orbit_h(e)
+        weave_gap(e, stats_row1, 20)
+        fusion_add(e, stats, stats_row1)
+        ws_stat(e, stats_row1, "103,747", "LINES OF LEAN PROOF")
+        ws_stat(e, stats_row1, "31", "STANDARD LIBRARY MODULES")
+        atom stats_row2 = fusion_orbit_h(e)
+        weave_gap(e, stats_row2, 20)
+        fusion_add(e, stats, stats_row2)
+        ws_stat(e, stats_row2, "14", "RELEASE ASSETS IN v0.3.4")
+        ws_stat(e, stats_row2, "4", "CODEGEN BACKENDS")
+    }
+
+    fusion_add(e, root, fusion_divider(e))
+    shadow footer = fusion_orbit_h(e)
+    if compact == 1 { footer = fusion_orbit(e) }
+    weave_padding(e, footer, pad, 16)
+    weave_gap(e, footer, 28)
+    if compact == 1 { weave_gap(e, footer, 12) }
+    if compact == 0 { weave_align(e, footer, FUSION_CENTER) }
+    fusion_add(e, root, footer)
+    if compact == 0 {
+        ws_label(e, footer,
+            "Copyright 2026 AeonCoreX. XPhage is an AeonCoreX project.",
+            FUSION_FONT_CAPTION, FUSION_WEIGHT_REGULAR, "#6B7280")
+    }
+    if compact == 1 {
+        ws_label(e, footer,
+            "Copyright 2026 AeonCoreX.",
+            FUSION_FONT_CAPTION, FUSION_WEIGHT_REGULAR, "#6B7280")
+        ws_label(e, footer,
+            "XPhage is an AeonCoreX project.",
+            FUSION_FONT_CAPTION, FUSION_WEIGHT_REGULAR, "#6B7280")
+    }
+    if compact == 0 {
+        fusion_add(e, footer, fusion_spacer_weight(e, 1))
+        ws_nav_link(e, footer, "GitHub")
+        ws_nav_link(e, footer, "Spore")
+        ws_nav_link(e, footer, "Capsid")
+    }
+    if compact == 1 {
+        atom footer_links = fusion_orbit_h(e)
+        weave_gap(e, footer_links, 28)
+        fusion_add(e, footer, footer_links)
+        ws_nav_link(e, footer_links, "GitHub")
+        ws_nav_link(e, footer_links, "Spore")
+        ws_nav_link(e, footer_links, "Capsid")
+    }
+
+    return root
+}
+
+// Action handler for the website scene (the .xui lowering
+// generates this pulse for declarative screens; the builder-API
+// scene provides it directly). Records the last activated
+// action id: 1 Download, 2 Get Started, 3 Read the Book.
+flux website_last_action: int = 0
+
+pulse absorb_event(e: mut_ref Fusion, ev: int) {
+    website_last_action = ev
+}

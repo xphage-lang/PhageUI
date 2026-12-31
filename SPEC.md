@@ -574,7 +574,7 @@ colour emoji.
 
 ## 4i. Kit virtual list + geometry-matrix testing (unreleased)
 
-Implemented and test-verified (902/902 unit + 57/57 flux,
+Implemented and test-verified (949/949 unit + 57/57 flux,
 counter golden byte-exact):
 
 - **Kit virtual list** (`fusion_virtual_list` in `kit.xp`):

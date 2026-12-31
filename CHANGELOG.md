@@ -101,6 +101,33 @@ and web apps.
   30-frame `--require-vulkan` window presentation, pixel
   checks). SwiftShader is CPU Vulkan: presentation
   plumbing proof, not real-GPU proof.
+### Added (responsive website + content-height stage sizing, 2026-12-31)
+
+- `examples/website/`: the XPhage landing page is now a real
+  responsive Fusion scene. Below 1200 logical px it renders a
+  single stacked column (simplified nav, stacked hero/CTAs,
+  full-width code window and feature cards, 2x2 stats)
+  instead of the fixed 1440x900 desktop stage shrunk to phone
+  width. The browser shell exports `web_resize`: boot and
+  window-resize rebuild the scene at the viewport width with
+  the stage height fitted to the content, so phones scroll a
+  readable page. Layout audit clean at 360/390/412/768/1024/
+  1440 px (320 px stats captions and 1280 px feature-card
+  text still report small overflows).
+- Engine: `fusion_content_height(e)` — lowest mounted bottom
+  edge below the root after a layout pass, for hosts that
+  present a scene inside a scrolling page. Tests +2 (947 -> 949 with the
+  animation chunk).
+- Web shell hardening from the phone proof: `touch-action:
+  pan-y` (page scrolls, scroll takeover is pointer-cancel,
+  never an activation), canvas backing store capped at
+  4096 px per side, inline SVG favicon (no 404), and a
+  post-frame device-lost re-check so a WebGPU device destroyed
+  after presenting (headless SwiftShader, measured) falls back
+  to the software rasteriser loudly instead of a blank canvas.
+- Proof: headless Chromium at 390x844 (both backends) and
+  1440x1020; phone stage 399x1764 logical, scrollable,
+  readable type; desktop stage fitted to 1440x870.
 
 ### Added (Fusion web backend complete: rebuilt wasm, IME, clipboard, metrics, 2026-12-31)
 

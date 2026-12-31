@@ -2629,6 +2629,10 @@ pulse main() -> int {
     fusion_set_safe_area(e40, 24, 16, 0, 0)
     fusion_render(e40, e40.th_bg)
     check_eq("safe area root inset", e40.y[root40], 24)
+    check("content height positive",
+        fusion_content_height(e40) > 0)
+    check("content height within stage",
+        fusion_content_height(e40) <= 760)
     fusion_set_safe_area(e40, 0, 0, 0, 0)
     while fusion_poll_hook(e40) != "" { }
     fusion_haptic(e40, "tap")

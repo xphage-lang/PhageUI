@@ -2592,6 +2592,30 @@ pulse fusion_resize(e: mut_ref Fusion, fb_w: int, fb_h: int) {
     if e.root >= 0 { fusion_mark_subtree_dirty(e, e.root, 1, 1) }
 }
 
+// Content height of the mounted scene: the lowest bottom edge
+// of any mounted node below the root, in logical pixels.
+// Requires a layout pass first (fusion_render / fusion_tick).
+// Hosts that present the scene inside a scrolling page (the
+// web shell) use this to size the stage to the content
+// instead of a fixed framebuffer height, so a phone gets a
+// tall scrollable page rather than a desktop stage shrunk to
+// fit the viewport width. Returns 0 with no root.
+pulse fusion_content_height(e: ref Fusion) -> int {
+    if e.root < 0 { return 0 }
+    shadow bottom = 0
+    shadow i = 0
+    while i < e.kind.len() {
+        if i != e.root {
+            if e.mounted[i] == 1 {
+                atom b = e.y[i] + e.h[i]
+                if b > bottom { bottom = b }
+            }
+        }
+        i += 1
+    }
+    return bottom
+}
+
 pulse fusion_lifecycle(e: mut_ref Fusion, event: int) -> int {
     if event == FUSION_LIFE_PAUSE { e.paused = 1 }
     if event == FUSION_LIFE_RESUME { e.paused = 0 }

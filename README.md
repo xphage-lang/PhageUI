@@ -283,7 +283,7 @@ headless and deterministic:
   scale, RTL, and dark/light/high-contrast themes, gated on the
   layout audit, viewport bounds assertions and theme contrast
   (text >= 4.5, muted >= 3.0) with per-case failure reports.
-- 947/947 unit + 57/57 flux assertions, `.xui` compile+run
+- 949/949 unit + 57/57 flux assertions, `.xui` compile+run
   (including `examples/kit.xui`), and byte-exact golden PPM/PNG +
   golden-matrix comparison (`tests/run_tests.sh`), built and run
   with the latest compiler (v0.3.4).
@@ -427,6 +427,7 @@ skipped for clean subtrees).
 - [examples/kit.xui](examples/kit.xui) / `examples/kit_demo.xp` — kit controls in `.xui` and builder-API form.
 - `examples/library_app.xp` — professional library catalogue screen (segmented, search, keyed virtual list, stepper) with headless screenshot + audit.
 - `examples/web/` — web demo (WebGPU display list with loud software fallback; see its README).
+- `examples/website/` — the XPhage landing page as a responsive Fusion scene (stacked compact layout on phones, desktop hero on wide screens), native screenshot + browser WebAssembly build + single-file share packer; see its README.
 - `backends/` — Vulkan core + Android shell, Linux desktop shell, WebGPU renderer (each with its own README and proof levels); `tools/` — `.xui` test-oracle compiler + font generator.
 - `CHANGELOG.md` — unreleased change log; no Fusion release is cut from it yet (see the hold above).
 - `android/` — engine-on-GPU APK build (`build-apk.sh`): XPhage app (`app_xp/main.xp`) + thin GLES3 shell (`app/src/main/cpp/shell.cpp.inc`); `main.c` is the retired Stage 2 skeleton proof.
